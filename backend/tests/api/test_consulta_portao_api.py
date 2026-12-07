@@ -102,5 +102,24 @@ def test_mapa_do_patio_mostra_ocupante(client, fab, operador):
     posicoes = fab.posicoes(pilhas=1, alturas=2)
     c = fab.container(status="no_patio", posicao=posicoes[0], bloqueado=True)
     mapa = client.get("/patio/posicoes", headers=fab.headers(operador)).json()
-    assert mapa[0]["container"] == {"id": c.id, "codigo": c.codigo, "bloqueado": True, "tamanho": 20}
+    ocupante = mapa[0]["container"]
+    assert {k: ocupante[k] for k in ("id", "codigo", "bloqueado", "tamanho")} == {
+        "id": c.id, "codigo": c.codigo, "bloqueado": True, "tamanho": 20,
+    }
+    assert ocupante["navio"] == c.escala.navio.nome
+    assert ocupante["escala_id"] == c.escala_id
+    assert ocupante["conflito"] is False
     assert mapa[1]["container"] is None
+
+
+def test_mapa_do_patio_marca_conflito_de_empilhamento(client, fab, operador):
+    """Container em cima de outro cujo navio sai antes aparece com conflito=True (o 3D pinta de laranja)."""
+    posicoes = fab.posicoes(pilhas=1, alturas=2)
+    sai_antes, sai_depois = fab.escala(), fab.escala()
+    sai_depois.etd = sai_antes.etd + timedelta(days=2)
+    fab.db.commit()
+    fab.container(status="no_patio", posicao=posicoes[0], escala=sai_antes)
+    fab.container(status="no_patio", posicao=posicoes[1], escala=sai_depois)
+    mapa = client.get("/patio/posicoes", headers=fab.headers(operador)).json()
+    assert mapa[0]["container"]["conflito"] is False
+    assert mapa[1]["container"]["conflito"] is True

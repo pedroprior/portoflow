@@ -37,3 +37,33 @@
 .celula-patio[data-destaque='true'] {
   outline: 3px solid var(--mantine-color-orange-5);
 }
+
+/* Pátio 3D */
+.rotulo-bloco {
+  white-space: nowrap;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  color: #f1f3f5;
+  background: rgba(20, 24, 30, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 3px 8px;
+  border-radius: 4px;
+  user-select: none;
+  cursor: pointer;
+}
+.rotulo-bloco:hover {
+  background: var(--mantine-color-blue-7);
+}
+.dica-3d {
+  white-space: nowrap;
+  font: 12px/1.35 system-ui, sans-serif;
+  color: #f8f9fa;
+  background: rgba(16, 19, 24, 0.92);
+  border: 1px solid #495057;
+  padding: 6px 8px;
+  border-radius: 6px;
+  transform: translate(12px, -110%);
+}
+.dica-3d-alerta {
+  color: #ff8787;
+  font-weight: 600;
+}

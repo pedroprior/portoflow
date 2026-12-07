@@ -34,7 +34,7 @@ const TIPO = {
   remocao: { rotulo: 'Remoção', cor: 'orange' },
 };
 
-function Numero({ rotulo, valor, detalhe, cor, dica }) {
+export function Numero({ rotulo, valor, detalhe, cor, dica }) {
   const conteudo = (
     <Paper withBorder p="md" radius="md">
       <Text size="xs" c="dimmed" tt="uppercase" fw={600}>

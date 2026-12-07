@@ -6,6 +6,7 @@ import {
   IconCalendarTime,
   IconContainer,
   IconDoorEnter,
+  IconLayoutDashboard,
   IconLogout,
   IconRobot,
   IconSettings,
@@ -24,6 +25,7 @@ const MENUS = {
     { para: '/agendamentos', rotulo: 'Agendamentos', icone: IconCalendarTime },
   ],
   admin: [
+    { para: '/painel', rotulo: 'Painel', icone: IconLayoutDashboard },
     { para: '/containers', rotulo: 'Containers', icone: IconContainer },
     { para: '/portao', rotulo: 'Portão', icone: IconDoorEnter },
     { para: '/patio', rotulo: 'Pátio', icone: IconBuildingWarehouse },

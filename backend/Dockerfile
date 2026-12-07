@@ -13,4 +13,5 @@ COPY . .
 EXPOSE 8000
 
 # Sobe do zero: aplica as migrations, carrega o seed (idempotente) e inicia a API.
-CMD ["sh", "-c", "alembic upgrade head && python seed.py && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# API_WORKERS = processos uvicorn (cada um com seu pool de DB_POOL_SIZE + DB_MAX_OVERFLOW conexões).
+CMD ["sh", "-c", "alembic upgrade head && python seed.py && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${API_WORKERS:-1}"]

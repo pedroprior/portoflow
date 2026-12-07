@@ -22,6 +22,14 @@ class OcupanteSaida(BaseModel):
     codigo: str
     bloqueado: bool
     tamanho: int
+    tipo: str
+    cheio: bool
+    perigoso: bool
+    cliente: str
+    escala_id: int
+    navio: str
+    etd: datetime
+    conflito: bool = Field(description="Está em cima de container cujo navio sai antes")
 
 
 class PosicaoLivreSaida(PosicaoSaida):

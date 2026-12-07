@@ -45,3 +45,32 @@ ações em larga escala, com **várias instâncias rodando ao mesmo tempo**.
   `gate_in`, nenhum container bloqueado com saída registrada depois do bloqueio.
 
 **Pronto quando:** 50 robôs rodam por 5 minutos sem nenhuma invariante quebrada, e o relatório fica salvo em `docs/`.
+
+## [ ] Separar importação e exportação
+
+Hoje todo container entra e sai por caminhão, e a heurística de empilhamento usa o ETD da escala para todos.
+Isso só faz sentido na exportação: na importação, o navio da escala é o que **trouxe** o container, e o ETD dele
+não diz nada sobre quando o container sai do pátio.
+
+| | Exportação | Importação |
+| --- | --- | --- |
+| Entra por | caminhão: agendamento de entrega + gate-in | navio: **descarga** (escala `atracada`, sem agendamento) |
+| Sai por | navio: **embarque** (escala `atracada`, sem bloqueio, container no topo) | caminhão: agendamento de retirada + gate-out |
+| Previsão de saída (empilhamento) | ETD da escala | janela do agendamento de retirada; sem agendamento = "sai tarde" |
+
+**O que muda**
+- `Container.sentido` (`importacao` | `exportacao`), com migration nova.
+- Movimentações novas: `descarga` e `embarque`. O status continua `aguardando_chegada → no_patio → saiu`.
+- Agendamento: entrega só para exportação; retirada só para importação.
+- Gate-in de exportação recusado se o navio já partiu (escala `encerrada`).
+- Bloqueio impede gate-out **e** embarque.
+- `sugerir_posicao` e conflitos do monitor passam a usar a previsão de saída por sentido; o bônus de "mesma
+  escala embaixo" só vale entre exportações.
+- Tela de **operação de navio** para o operador (descarregar / embarcar por escala atracada).
+- Seed, simulador (robô de navio) e testes atualizados.
+
+**Fora por agora:** cut-off de exportação, bloqueios tipados (Receita, armador, terminal), tolerância de janela,
+housekeeping noturno.
+
+**Atenção:** mexe em `services/patio.py`, `schemas/containers.py` e `Patio.jsx`, que estão sendo alterados em
+paralelo (pátio 3D / painel). Fazer depois que essa mudança for commitada, ou num worktree separado.

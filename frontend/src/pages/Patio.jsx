@@ -1,17 +1,20 @@
 /**
- * Pátio: mapa por bloco (fileira x pilha). Cada célula mostra quantos
- * containers estão empilhados; vermelho = há container bloqueado na pilha.
- * Clicar abre a pilha; só o container do topo pode ser movido.
+ * Pátio: vista 3D (padrão) ou mapa 2D por bloco (fileira x pilha).
+ * No 2D cada célula mostra quantos containers estão empilhados; vermelho = há container bloqueado.
+ * Clicar (num container no 3D, numa célula no 2D) abre a pilha; só o do topo pode ser movido.
  */
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Badge,
   Box,
   Button,
   Drawer,
   Group,
+  Loader,
   Modal,
   Paper,
+  SegmentedControl,
   Select,
   Stack,
   Table,
@@ -28,6 +31,9 @@ import { api, mensagemErro } from '../api';
 import { DetalheContainer } from '../components/DetalheContainer';
 import { Cabecalho, Codigo, Estado } from '../components/comuns';
 import { normalizar } from '../util/validacao';
+
+// three.js só carrega quando a vista 3D aparece (bundle principal fica leve)
+const Patio3D = lazy(() => import('../components/Patio3D'));
 
 const ALTURA_MAXIMA = 5;
 
@@ -115,7 +121,9 @@ export default function Patio() {
     queryFn: () => api.get('/patio/posicoes').then((r) => r.data),
     refetchInterval: 3000, // mapa ao vivo: acompanha o portão e os robôs da simulação
   });
-  const [pilhaAberta, setPilhaAberta] = useState(null); // {bloco, fileira, pilha}
+  const local = useLocation();
+  const [vista, setVista] = useState('3d');
+  const [pilhaAberta, setPilhaAberta] = useState(local.state?.pilha ?? null); // {bloco, fileira, pilha}
   const [mover, setMover] = useState(null);
   const [detalhe, setDetalhe] = useState(null);
   const [busca, setBusca] = useState('');
@@ -126,7 +134,7 @@ export default function Patio() {
   const ocupadas = consulta.data?.filter((p) => p.ocupada).length ?? 0;
   const total = consulta.data?.length ?? 0;
 
-  const pilha = pilhaAberta ? blocos[pilhaAberta.bloco][pilhaAberta.fileira][pilhaAberta.pilha] : [];
+  const pilha = (pilhaAberta && blocos[pilhaAberta.bloco]?.[pilhaAberta.fileira]?.[pilhaAberta.pilha]) || [];
   const topo = [...pilha].reverse().find((p) => p.ocupada);
 
   return (
@@ -135,6 +143,15 @@ export default function Patio() {
         titulo="Pátio"
         descricao={total ? `${ocupadas} de ${total} posições ocupadas (${Math.round((ocupadas / total) * 100)}%)` : null}
       >
+        <SegmentedControl
+          value={vista}
+          onChange={setVista}
+          data={[
+            { value: '3d', label: '3D' },
+            { value: '2d', label: '2D' },
+          ]}
+          aria-label="Tipo de visualização"
+        />
         <TextInput
           placeholder="Localizar container"
           aria-label="Localizar container no pátio"
@@ -150,6 +167,19 @@ export default function Patio() {
         />
       </Cabecalho>
 
+      {vista === '3d' ? (
+        <Estado consulta={consulta} vazio={!total} mensagemVazia="Nenhuma posição de pátio cadastrada.">
+          <Suspense fallback={<Loader m="xl" />}>
+            <Patio3D
+              posicoes={consulta.data ?? []}
+              altura={680}
+              destaqueId={achado?.container?.id}
+              aoClicarPilha={setPilhaAberta}
+            />
+          </Suspense>
+        </Estado>
+      ) : (
+      <>
       <Group gap="md" mb="sm" c="dimmed" fz="xs">
         <Group gap={4}>
           <Box w={14} h={14} bg="var(--mantine-color-default)" bd="1px solid var(--mantine-color-default-border)" /> vazia
@@ -220,6 +250,8 @@ export default function Patio() {
           })}
         </Stack>
       </Estado>
+      </>
+      )}
 
       <Drawer
         opened={Boolean(pilhaAberta)}

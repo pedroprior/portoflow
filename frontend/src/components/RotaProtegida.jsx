@@ -28,4 +28,4 @@ export function RotaProtegida({ papeis, children }) {
   return children;
 }
 
-export const INICIO_POR_PAPEL = { operador: '/portao', admin: '/containers', externo: '/meus-containers' };
+export const INICIO_POR_PAPEL = { operador: '/portao', admin: '/painel', externo: '/meus-containers' };

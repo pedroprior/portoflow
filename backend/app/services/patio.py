@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.constantes import StatusContainer, TipoMovimentacao
 from app.core.errors import conflito, nao_encontrado
 from app.core.tempo import como_utc
-from app.models import Container, Movimentacao, PosicaoPatio, Usuario
+from app.models import Container, Escala, Movimentacao, PosicaoPatio, Usuario
 from app.repositories import containers as repo
 from app.repositories.base import obter_ou_404
 
@@ -24,15 +24,22 @@ def listar_posicoes(db: Session, somente_livres: bool = False) -> list[dict]:
     ).all()
     ocupantes = {
         c.posicao_id: c
-        for c in db.scalars(select(Container).where(Container.posicao_id.is_not(None)))
+        for c in db.scalars(
+            select(Container)
+            .options(
+                selectinload(Container.escala).selectinload(Escala.navio),
+                selectinload(Container.cliente),
+            )
+            .where(Container.posicao_id.is_not(None))
+        )
     }
-    ocupadas = set(ocupantes)
+    # (bloco, fileira, pilha, altura) -> container, para apoio e conflito em O(1)
+    por_endereco = {(p.bloco, p.fileira, p.pilha, p.altura): ocupantes.get(p.id) for p in posicoes}
     saida = []
     for p in posicoes:
-        ocupada = p.id in ocupadas
-        if somente_livres and (ocupada or not _tem_apoio(p, ocupadas, posicoes)):
-            continue
         c = ocupantes.get(p.id)
+        if somente_livres and (c is not None or not _tem_apoio(p, por_endereco)):
+            continue
         saida.append(
             {
                 "id": p.id,
@@ -41,29 +48,35 @@ def listar_posicoes(db: Session, somente_livres: bool = False) -> list[dict]:
                 "pilha": p.pilha,
                 "altura": p.altura,
                 "endereco": p.endereco,
-                "ocupada": ocupada,
-                "container": (
-                    {"id": c.id, "codigo": c.codigo, "bloqueado": c.bloqueado, "tamanho": c.tamanho}
-                    if c
-                    else None
-                ),
+                "ocupada": c is not None,
+                "container": _ocupante(c, p, por_endereco) if c else None,
             }
         )
     return saida
 
 
-def _tem_apoio(posicao: PosicaoPatio, ocupadas: set[int], todas) -> bool:
+def _ocupante(c: Container, p: PosicaoPatio, por_endereco: dict) -> dict:
+    abaixo = (por_endereco.get((p.bloco, p.fileira, p.pilha, a)) for a in range(1, p.altura))
+    return {
+        "id": c.id,
+        "codigo": c.codigo,
+        "bloqueado": c.bloqueado,
+        "tamanho": c.tamanho,
+        "tipo": c.tipo,
+        "cheio": c.cheio,
+        "perigoso": c.perigoso,
+        "cliente": c.cliente.razao_social,
+        "escala_id": c.escala_id,
+        "navio": c.escala.navio.nome,
+        "etd": c.escala.etd,
+        "conflito": any(b is not None and bloqueia(c, b) for b in abaixo),
+    }
+
+
+def _tem_apoio(posicao: PosicaoPatio, por_endereco: dict) -> bool:
     if posicao.altura == 1:
         return True
-    for p in todas:
-        if (p.bloco, p.fileira, p.pilha, p.altura) == (
-            posicao.bloco,
-            posicao.fileira,
-            posicao.pilha,
-            posicao.altura - 1,
-        ):
-            return p.id in ocupadas
-    return False
+    return por_endereco.get((posicao.bloco, posicao.fileira, posicao.pilha, posicao.altura - 1)) is not None
 
 
 def criar_bloco(db: Session, bloco: str, fileiras: int, pilhas: int, alturas: int) -> dict:
