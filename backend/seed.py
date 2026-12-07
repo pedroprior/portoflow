@@ -4,12 +4,12 @@ Cria: 1 admin, 1 operador, 2 clientes com 1 usuário externo cada, 3 navios com
 3 escalas, 200 posições de pátio, 20 containers (10 no pátio, 1 deles bloqueado)
 e janelas de hora em hora para hoje e os próximos 7 dias.
 
-As senhas vêm de variáveis de ambiente (SEED_SENHA_ADMIN e SEED_SENHA_PADRAO).
+Senhas: SEED_SENHA_ADMIN e SEED_SENHA_PADRAO do ambiente; sem elas, vale a senha
+de demonstração SENHA_DEMO ("admin"), usada na apresentação e nos testes.
 Uso: python seed.py
 """
 
 import os
-import sys
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
@@ -42,11 +42,12 @@ FUSO_PORTO = timezone(timedelta(hours=-3))  # horário de Brasília
 ADMIN_EMAIL = "admin@portoflow.com.br"
 
 
+# Conta de demonstração (apresentação e testes). Em produção, defina SEED_SENHA_* no ambiente.
+SENHA_DEMO = "admin"
+
+
 def _senha(variavel: str) -> str:
-    valor = os.environ.get(variavel)
-    if not valor:
-        sys.exit(f"Defina {variavel} no .env antes de rodar o seed.")
-    return valor
+    return os.environ.get(variavel) or SENHA_DEMO
 
 
 def popular(db: Session, senha_admin: str, senha_padrao: str, hoje: datetime | None = None) -> bool:

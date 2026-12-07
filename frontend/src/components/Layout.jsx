@@ -7,6 +7,7 @@ import {
   IconContainer,
   IconDoorEnter,
   IconLogout,
+  IconRobot,
   IconSettings,
   IconUser,
 } from '@tabler/icons-react';
@@ -28,6 +29,7 @@ const MENUS = {
     { para: '/patio', rotulo: 'Pátio', icone: IconBuildingWarehouse },
     { para: '/agendamentos', rotulo: 'Agendamentos', icone: IconCalendarTime },
     { para: '/cadastros', rotulo: 'Cadastros', icone: IconSettings },
+    { para: '/simulacao', rotulo: 'Simulação', icone: IconRobot },
   ],
   externo: [
     { para: '/meus-containers', rotulo: 'Meus containers', icone: IconContainer },

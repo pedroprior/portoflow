@@ -10,6 +10,7 @@ import { Cadastro, Login } from './pages/Entrada';
 import Patio from './pages/Patio';
 import Perfil from './pages/Perfil';
 import Portao from './pages/Portao';
+import Simulacao from './pages/Simulacao';
 
 const EQUIPE = ['operador', 'admin'];
 
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="containers" element={<Protegida papeis={EQUIPE}><Containers /></Protegida>} />
         <Route path="agendamentos" element={<Protegida papeis={EQUIPE}><Agendamentos /></Protegida>} />
         <Route path="cadastros" element={<Protegida papeis={['admin']}><Cadastros /></Protegida>} />
+        <Route path="simulacao" element={<Protegida papeis={['admin']}><Simulacao /></Protegida>} />
         <Route path="meus-containers" element={<Protegida papeis={['externo']}><Containers /></Protegida>} />
         <Route path="agendar" element={<Protegida papeis={['externo']}><Agendar /></Protegida>} />
         <Route path="meus-agendamentos" element={<Protegida papeis={['externo']}><Agendamentos /></Protegida>} />

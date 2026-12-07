@@ -113,6 +113,7 @@ export default function Patio() {
   const consulta = useQuery({
     queryKey: ['patio', 'mapa'],
     queryFn: () => api.get('/patio/posicoes').then((r) => r.data),
+    refetchInterval: 3000, // mapa ao vivo: acompanha o portão e os robôs da simulação
   });
   const [pilhaAberta, setPilhaAberta] = useState(null); // {bloco, fileira, pilha}
   const [mover, setMover] = useState(null);

@@ -24,10 +24,18 @@ _engine: Engine | None = None
 SessionLocal = sessionmaker(autoflush=False, expire_on_commit=False)
 
 
+def _opcoes_pool(url: str) -> dict:
+    if url in ("sqlite://", "sqlite:///:memory:"):
+        return {}  # SQLite em memória usa um pool próprio, sem tamanho
+    cfg = get_settings()
+    return {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
+
+
 def get_engine() -> Engine:
     global _engine
     if _engine is None:
-        _engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+        url = get_settings().database_url
+        _engine = create_engine(url, pool_pre_ping=True, **_opcoes_pool(url))
     return _engine
 
 

@@ -7,6 +7,8 @@ from app.core.deps import equipe_terminal, get_usuario_atual, so_admin, so_opera
 from app.models import Usuario
 from app.schemas.comum import Erro, Pagina
 from app.schemas.containers import (
+    BlocoEntrada,
+    BlocoSaida,
     BloqueioEntrada,
     BloqueioSaida,
     ContainerAtualizar,
@@ -137,3 +139,14 @@ def posicoes(
     livres: bool = False, _: Usuario = Depends(equipe_terminal), db: Session = Depends(get_db)
 ):
     return patio.listar_posicoes(db, somente_livres=livres)
+
+
+@router.post(
+    "/patio/blocos",
+    response_model=BlocoSaida,
+    status_code=status.HTTP_201_CREATED,
+    summary="Abrir bloco novo no pátio (expansão do terminal)",
+    responses={409: {"model": Erro, "description": "Bloco já existe"}},
+)
+def criar_bloco(dados: BlocoEntrada, _: Usuario = Depends(so_admin), db: Session = Depends(get_db)):
+    return patio.criar_bloco(db, dados.bloco, dados.fileiras, dados.pilhas, dados.alturas)
