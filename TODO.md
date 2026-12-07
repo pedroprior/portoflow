@@ -1,6 +1,14 @@
 # TO-DO
 
-## [ ] Robôs de simulação da operação (carga em larga escala)
+## [~] Robôs de simulação da operação (carga em larga escala)
+
+> **Feito:** `simulador/locustfile.py` com os 4 robôs (Locust), serviço `locust` no compose (perfil
+> `simulacao`), checagem de invariantes ao parar, tela **Simulação** do admin com monitor ao vivo
+> (`GET /monitor/painel`) e heurística de empilhamento por ETD em `sugerir_posicao`.
+> Também feito: crescimento do porto por fases (empresas, navios, escalas e blocos de pátio novos),
+> pool de conexões configurável e trava das pilhas (`travar_pilhas`) contra container "flutuando".
+> **Falta:** rodar a simulação completa no Postgres (até agora só em SQLite, sem Docker) e salvar o
+> relatório em `docs/`.
 
 Criar "robôs" que simulam operadores e clientes usando a API de verdade, para movimentar containers e executar
 ações em larga escala, com **várias instâncias rodando ao mesmo tempo**.

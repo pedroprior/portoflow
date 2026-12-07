@@ -8,6 +8,7 @@
 | [api.md](api.md) | Rotas, perfis de acesso, códigos de status, formato de erro e exemplo com curl |
 | [manual.md](manual.md) | Como usar cada tela, por perfil (operador, cliente, administrador) |
 | [ux-insights.md](ux-insights.md) | Pesquisa sobre o processo do terminal e as decisões de interface que vieram dela |
+| [projeto.md](projeto.md) | O projeto para apresentar: introdução, regras de negócio, detalhes e conclusão |
 | [apresentacao.md](apresentacao.md) | Roteiro da demonstração e respostas para a arguição |
 
 Os diagramas usam Mermaid e aparecem renderizados direto no GitHub.

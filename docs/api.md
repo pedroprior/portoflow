@@ -76,7 +76,7 @@ API=http://localhost:8000
 
 # 1. login do cliente
 TOKEN=$(curl -s $API/auth/login -H 'content-type: application/json' \
-  -d '{"email":"ana@transportesoeste.com.br","senha":"<SEED_SENHA_PADRAO>"}' | jq -r .access_token)
+  -d '{"email":"ana@transportesoeste.com.br","senha":"admin"}' | jq -r .access_token)
 
 # 2. containers do cliente aguardando chegada
 curl -s "$API/containers?status=aguardando_chegada" -H "Authorization: Bearer $TOKEN" | jq '.itens[].codigo'

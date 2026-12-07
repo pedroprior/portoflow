@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.constantes import StatusContainer, TipoContainer, TipoMovimentacao
+from app.core.constantes import ALTURA_MAXIMA, StatusContainer, TipoContainer, TipoMovimentacao
 from app.schemas.comum import Saida
 
 
@@ -123,3 +123,21 @@ class BloqueioEntrada(BaseModel):
 
 class MovimentacaoEntrada(BaseModel):
     posicao_id: int = Field(description="Posição de destino no pátio")
+
+
+class BlocoEntrada(BaseModel):
+    """Expansão do pátio: um bloco novo com fileiras x pilhas x alturas posições."""
+
+    bloco: str = Field(pattern=r"^[A-Z]{1,2}$", description="Letra(s) do bloco, ex.: C")
+    fileiras: int = Field(ge=1, le=20)
+    pilhas: int = Field(ge=1, le=10)
+    alturas: int = Field(default=ALTURA_MAXIMA, ge=1, le=ALTURA_MAXIMA)
+
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"bloco": "C", "fileiras": 5, "pilhas": 4, "alturas": 5}]}
+    )
+
+
+class BlocoSaida(BaseModel):
+    bloco: str
+    posicoes: int

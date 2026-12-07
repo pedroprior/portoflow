@@ -69,11 +69,12 @@ def registrar_entrada(
         destino = db.get(PosicaoPatio, dados.posicao_id)
         if destino is None:
             raise nao_encontrado("Posição não encontrada")
-        patio.validar_destino(db, destino)
     else:
-        destino = patio.sugerir_posicao(db)
+        destino = patio.sugerir_posicao(db, container)
         if destino is None:
             raise conflito("patio_cheio", "Não há posição livre no pátio")
+    patio.travar_pilhas(db, destino)
+    patio.validar_destino(db, destino)  # confere de novo já com a pilha travada
 
     container.posicao_id = destino.id
     container.status = StatusContainer.NO_PATIO
@@ -104,6 +105,7 @@ def registrar_saida(
             "container_bloqueado",
             f"Saída negada: container bloqueado ({motivo_bloqueio_atual(container)})",
         )
+    patio.travar_pilhas(db, container.posicao)
     if patio.tem_container_acima(db, container.posicao):
         raise conflito("container_por_baixo", "Há outro container em cima; remova-o antes")
     agendamento = _agendamento_valido(db, container, Operacao.RETIRADA, dados, agora)
@@ -215,7 +217,7 @@ def consultar(db: Session, termo: str, agora: datetime | None = None) -> dict:
         pendencias = _pendencias(db, c, operacao, agendamento, agora)
         sugerida = None
         if operacao == Operacao.ENTREGA and not pendencias:
-            sugerida = patio.sugerir_posicao(db)
+            sugerida = patio.sugerir_posicao(db, c)
             if sugerida is None:
                 pendencias.append({"codigo": "patio_cheio", "mensagem": "Não há posição livre no pátio"})
         itens.append(

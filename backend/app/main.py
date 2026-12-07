@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import registrar_handlers
-from app.routers import agenda, auth, containers, escalas, usuarios
+from app.routers import agenda, auth, containers, escalas, monitor, usuarios
 
 DESCRICAO = """
 API do **PortoFlow**: gestão de containers em terminal portuário.
@@ -25,7 +25,7 @@ def criar_app() -> FastAPI:
     )
     registrar_handlers(app)
 
-    for modulo in (auth, usuarios, escalas, containers, agenda):
+    for modulo in (auth, usuarios, escalas, containers, agenda, monitor):
         app.include_router(modulo.router)
 
     @app.get("/saude", tags=["Infra"], summary="Verificação de saúde")

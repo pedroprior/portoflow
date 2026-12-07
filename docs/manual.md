@@ -69,11 +69,12 @@ Tudo o que o operador faz, e mais:
 
 ## Usuários de teste
 
-O seed cria os usuários abaixo. As senhas vêm do `.env` (`SEED_SENHA_ADMIN` e `SEED_SENHA_PADRAO`).
+O seed cria os usuários abaixo, todos com a senha de demonstração `admin` (dá para trocar com
+`SEED_SENHA_ADMIN` e `SEED_SENHA_PADRAO` no `.env`).
 
-| Perfil | E-mail |
-| --- | --- |
-| Administrador | admin@portoflow.com.br |
-| Operador | operador@portoflow.com.br |
-| Cliente (Transportes Oeste) | ana@transportesoeste.com.br |
-| Cliente (Importadora Sul) | bruno@importadorasul.com.br |
+| Perfil | E-mail | Senha |
+| --- | --- | --- |
+| Administrador | admin@portoflow.com.br | `admin` |
+| Operador | operador@portoflow.com.br | `admin` |
+| Cliente (Transportes Oeste) | ana@transportesoeste.com.br | `admin` |
+| Cliente (Importadora Sul) | bruno@importadorasul.com.br | `admin` |

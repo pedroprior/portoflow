@@ -124,3 +124,42 @@ def test_gate_in_de_container_inexistente_devolve_404(client, fab, operador):
     r = client.post("/portao/entradas", json={"codigo_container": "CSQU3054383", "placa": "ABC1234"},
                     headers=fab.headers(operador))
     assert r.status_code == 404
+
+
+def test_painel_do_monitor_mostra_o_gate_in_como_evento(client, fab, externo, operador, admin):
+    fab.posicoes(pilhas=2, alturas=2)
+    janela = fab.janela(vagas=5)
+    c = fab.container(cliente=externo.cliente)
+    assert _agendar(client, fab, externo, janela, [c.id], "entrega").status_code == 201
+    r = client.post(
+        "/portao/entradas", json={"codigo_container": c.codigo, "placa": "ABC1D23"}, headers=fab.headers(operador)
+    )
+    assert r.status_code == 201, r.text
+
+    r = client.get("/monitor/painel", headers=fab.headers(admin))
+    assert r.status_code == 200, r.text
+    painel = r.json()
+    assert painel["patio"] == {
+        "posicoes": 4, "ocupadas": 1, "ocupacao_pct": 25.0, "bloqueados": 0, "conflitos_empilhamento": 0,
+        "teu": 1, "blocos": 1,
+    }
+    assert painel["porto"]["clientes"] == 1
+    assert painel["porto"]["escalas"]["prevista"] == 1
+    assert painel["movimentacoes_total"]["gate_in"] == 1
+    assert painel["movimentacoes_ultimo_minuto"]["gate_in"] == 1
+    evento = painel["eventos"][0]
+    assert (evento["tipo"], evento["container"], evento["destino"]) == ("gate_in", c.codigo, "A-01-01-1")
+
+
+def test_admin_abre_bloco_novo_no_patio(client, fab, admin):
+    h = fab.headers(admin)
+    r = client.post("/patio/blocos", json={"bloco": "C", "fileiras": 2, "pilhas": 3, "alturas": 2}, headers=h)
+    assert r.status_code == 201, r.text
+    assert r.json() == {"bloco": "C", "posicoes": 12}
+    livres = client.get("/patio/posicoes?livres=true", headers=h).json()
+    assert len(livres) == 6  # só o chão: o 2º nível ainda não tem apoio
+    assert {p["endereco"] for p in livres} >= {"C-01-01-1", "C-02-03-1"}
+
+    r = client.post("/patio/blocos", json={"bloco": "C", "fileiras": 1, "pilhas": 1}, headers=h)
+    assert (r.status_code, r.json()["erro"]["codigo"]) == (409, "bloco_existente")
+    assert client.post("/patio/blocos", json={"bloco": "c1", "fileiras": 1, "pilhas": 1}, headers=h).status_code == 422
