@@ -1,4 +1,4 @@
-# PortoFlow
+# Portside
 
 Gestão de containers em terminal portuário: agendamento de caminhões, portão (gate-in/gate-out), controle
 de pátio e bloqueio de containers, com três perfis (administrador, operador e cliente).
@@ -29,8 +29,8 @@ de pátio, 20 containers (1 bloqueado) e janelas de 1 h para hoje e os próximos
 
 | Perfil | E-mail | Senha |
 | --- | --- | --- |
-| Administrador | admin@portoflow.com.br | `admin` |
-| Operador | operador@portoflow.com.br | `admin` |
+| Administrador | admin@portside.com.br | `admin` |
+| Operador | operador@portside.com.br | `admin` |
 | Cliente (Transportes Oeste) | ana@transportesoeste.com.br | `admin` |
 | Cliente (Importadora Sul) | bruno@importadorasul.com.br | `admin` |
 
@@ -70,7 +70,7 @@ docker compose --profile simulacao up --build -d
 | | |
 | --- | --- |
 | Painel do Locust (quantos robôs, start/stop, latência, erros por regra) | http://localhost:8089 |
-| Monitor no PortoFlow: entre como admin → **Simulação** | http://localhost:5173/simulacao |
+| Monitor no Portside: entre como admin → **Simulação** | http://localhost:5173/simulacao |
 
 - O monitor mostra ocupação, containers por status, movimentações do último minuto, o feed das últimas
   movimentações e os **conflitos de empilhamento** (container em cima de outro cujo navio sai antes), tudo

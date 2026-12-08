@@ -81,7 +81,7 @@ sequenceDiagram
 ## Estrutura de pastas
 
 ```
-portoflow/
+portside/
 ├── docker-compose.yml       db + api + frontend
 ├── .env.example             variáveis sem valores reais
 ├── .github/workflows/       CI: migrations + seed no Postgres e pytest

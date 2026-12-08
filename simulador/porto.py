@@ -28,6 +28,17 @@ FASES = [
     (14, "Escala Santos", 60, 35, 120),
 ]
 
+# Botão "Escala Santos" (tela Simulação / POST /simulacao/cenario/santos): o pátio já nasce com
+# as dimensões de um terminal de Santos (30 blocos de RTG, 18 mil posições) e a simulação vai
+# direto às metas da última fase, com mais robôs. Ritmo real do porto inteiro em 2025:
+# ~16 mil TEU/dia, ~15 atracações/dia, até 13 mil caminhões/dia no pico da safra.
+SANTOS = {
+    "fase": "Escala Santos (pátio real)",
+    "empresas": 60,
+    "navios": 35,
+    "robos": int(os.environ.get("SIM_ROBOS_SANTOS") or 150),
+}
+
 _inicio = time.monotonic()
 
 
@@ -45,8 +56,10 @@ def dias(qtd: float) -> timedelta:
     return timedelta(minutes=qtd * MINUTOS_POR_DIA)
 
 
-def alvo(dia: float) -> dict:
+def alvo(dia: float, cenario: str = "crescente") -> dict:
     """Metas da fase atual, interpoladas entre as fases para o crescimento ser contínuo."""
+    if cenario == "santos":
+        return dict(SANTOS)
     for (d0, nome, e0, n0, r0), (d1, _, e1, n1, r1) in zip(FASES, FASES[1:]):
         if dia < d1:
             t = (dia - d0) / (d1 - d0)

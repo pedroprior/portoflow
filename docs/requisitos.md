@@ -7,7 +7,7 @@ Os testes citados ficam em `backend/tests/` (**216 testes**, todos passando; 95%
 
 ## 2.2 Requisitos mínimos da proposta própria
 
-| Requisito | Status | Como o PortoFlow atende | Verificação |
+| Requisito | Status | Como o Portside atende | Verificação |
 | --- | --- | --- | --- |
 | JWT e pelo menos 2 perfis com permissões distintas | ✅ | 3 perfis: `admin`, `operador`, `externo` | `test_permissoes_api.py` (401/403 em 22 rotas) |
 | Pelo menos 5 entidades, com 1:N e uma N:N ou mestre-detalhe | ✅ | 11 tabelas; `agendamento → agendamento_container → container` | [modelagem.md](modelagem.md) |
@@ -18,7 +18,7 @@ Os testes citados ficam em `backend/tests/` (**216 testes**, todos passando; 95%
 
 ## 3.1 Requisitos funcionais (equivalentes)
 
-| Código | Requisito da loja | Equivalente no PortoFlow | Status | Verificação |
+| Código | Requisito da loja | Equivalente no Portside | Status | Verificação |
 | --- | --- | --- | --- | --- |
 | RF01 | Cadastro e login: bcrypt, JWT, e-mail único | `/auth/registro` (externo pendente) e `/auth/login` | ✅ | `test_auth_api.py`, `test_seguranca.py` |
 | RF02 | 401 sem token, 403 para cliente | `requer_papel` em `core/deps.py` | ✅ | `test_permissoes_api.py` |
@@ -38,7 +38,7 @@ Os testes citados ficam em `backend/tests/` (**216 testes**, todos passando; 95%
 | PostgreSQL + Alembic | ✅ | `postgres:16-alpine`; `alembic/versions/0001_schema_inicial.py` |
 | Python + FastAPI + Pydantic + SQLAlchemy | ✅ | `backend/requirements.txt` |
 | React (Vite) consumindo a API via fetch/Axios | ✅ | `frontend/` (Axios em `src/api.js`) |
-| Docker Compose com banco, API e front | ✅ | `docker-compose.yml` (projeto `portoflow`) |
+| Docker Compose com banco, API e front | ✅ | `docker-compose.yml` (projeto `portside`) |
 | Git + GitHub, um repositório por grupo | ⬜ | **A pasta ainda não é um repositório Git.** Falta criar o repositório no GitHub e enviar. |
 | Sobe do zero com `docker compose up` e seed com ≥ 1 admin, 3 categorias e 15 produtos | ✅ | Testado com `down -v` + `up --build`: 1 admin, 3 escalas, 20 containers. `test_seed.py` |
 | Sem senha, chave JWT ou credencial no código; `.env.example`; consultas parametrizadas | ✅ | Tudo via `.env`. O CI gera segredos descartáveis a cada execução. Só ORM, sem SQL concatenado. |

@@ -5,6 +5,12 @@
  * - Clicar no nome de um bloco (ou nos chips) aproxima nele; "Ver tudo" volta.
  * Cada container é uma caixa na posição real (bloco, fileira, pilha, altura), num único
  * InstancedMesh: aguenta milhares de containers. Clique num container abre a pilha.
+ *
+ * Layout "Terminal Santos": tudo em metros, na escala real de um terminal de contêineres de
+ * Santos. Blocos de RTG em 3 colunas paralelas ao cais (ruas de 30 m entre colunas, faixa de
+ * 12 m entre blocos), cais de 1.100 m com 3 berços, navios de 366 m atracados (escalas
+ * "atracada"), portêineres (STS) e o gate no fundo. Blocos que faltam para chegar aos 30 de
+ * um terminal de Santos aparecem só como contorno: dá a noção de quanto o pátio ainda cresce.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -23,7 +29,25 @@ const PASSO_FILEIRA = 3.1;
 const VAO_BLOCOS = 16;
 const BLOCOS_POR_LINHA = 3;
 const ELEVACAO = Math.atan(1 / Math.SQRT2); // ângulo isométrico clássico (~35°)
-const DISTANCIA = 600; // câmera ortográfica: a distância só afeta o recorte
+const DISTANCIA = 2500; // câmera ortográfica: a distância só afeta o recorte
+
+// Terminal Santos (m)
+const SANTOS = {
+  colunas: 3,
+  blocos: 30,
+  bloco: { fileiras: 6, pilhas: 20 },
+  ruaColunas: 30, // rua entre colunas de blocos (caminhões e RTG trocando de bloco)
+  faixaBlocos: 12, // entre blocos vizinhos da mesma coluna
+  cais: 1100,
+  bercos: 3,
+  retroCais: 90, // faixa do cais (portêineres + caminhões internos) entre a água e o pátio
+  navio: { comprimento: 366, boca: 51 }, // porta-contêineres de ~14 mil TEU
+};
+
+export const LAYOUTS = [
+  { value: 'compacto', label: 'Compacto' },
+  { value: 'santos', label: 'Terminal Santos (escala real)' },
+];
 
 export const MODOS_COR = [
   { value: 'etd', label: 'Saída do navio' },
@@ -91,8 +115,9 @@ function texturaChapa() {
   return t;
 }
 
-/** Onde fica cada bloco no chão (grade de blocos, como um terminal real). */
-function layoutBlocos(posicoes) {
+/** Onde fica cada bloco no chão. "santos": grade de 3 colunas paralelas ao cais, em metros reais. */
+function layoutBlocos(posicoes, estilo = 'compacto') {
+  if (estilo === 'santos') return layoutSantos(posicoes);
   const dims = {};
   for (const p of posicoes) {
     const d = (dims[p.bloco] ??= { fileiras: 0, pilhas: 0, ocupadas: 0, total: 0 });
@@ -122,6 +147,152 @@ function layoutBlocos(posicoes) {
   const xs = Object.values(blocos).map((b) => b.x + b.largura);
   const zs = Object.values(blocos).map((b) => b.z + b.profundidade);
   return { blocos, largura: Math.max(0, ...xs), profundidade: Math.max(0, ...zs) };
+}
+
+function dimensoes(posicoes) {
+  const dims = {};
+  for (const p of posicoes) {
+    const d = (dims[p.bloco] ??= { fileiras: 0, pilhas: 0, ocupadas: 0, total: 0 });
+    d.fileiras = Math.max(d.fileiras, p.fileira);
+    d.pilhas = Math.max(d.pilhas, p.pilha);
+    d.total += 1;
+    if (p.ocupada) d.ocupadas += 1;
+  }
+  return dims;
+}
+
+function layoutSantos(posicoes) {
+  const dims = dimensoes(posicoes);
+  const nomes = Object.keys(dims).sort((a, b) => a.length - b.length || a.localeCompare(b));
+  const slotL = Math.max(SANTOS.bloco.pilhas, ...nomes.map((n) => dims[n].pilhas)) * PASSO_PILHA;
+  const slotP = Math.max(SANTOS.bloco.fileiras, ...nomes.map((n) => dims[n].fileiras)) * PASSO_FILEIRA;
+  const slots = Math.max(SANTOS.blocos, nomes.length);
+  const larguraPatio = SANTOS.colunas * slotL + (SANTOS.colunas - 1) * SANTOS.ruaColunas;
+  const x0 = Math.max(0, (SANTOS.cais - larguraPatio) / 2); // pátio centrado no cais
+  const lugar = (i) => ({
+    x: x0 + (i % SANTOS.colunas) * (slotL + SANTOS.ruaColunas),
+    z: Math.floor(i / SANTOS.colunas) * (slotP + SANTOS.faixaBlocos),
+  });
+  const blocos = {};
+  nomes.forEach((nome, i) => {
+    const d = dims[nome];
+    blocos[nome] = { ...d, nome, ...lugar(i), largura: d.pilhas * PASSO_PILHA, profundidade: d.fileiras * PASSO_FILEIRA };
+  });
+  // Blocos que um terminal de Santos teria e este pátio ainda não tem: só o contorno
+  const planejados = Array.from({ length: slots - nomes.length }, (_, k) => ({
+    ...lugar(nomes.length + k),
+    largura: SANTOS.bloco.pilhas * PASSO_PILHA,
+    profundidade: SANTOS.bloco.fileiras * PASSO_FILEIRA,
+  }));
+  const linhas = Math.ceil(slots / SANTOS.colunas);
+  const profundidade = linhas * slotP + (linhas - 1) * SANTOS.faixaBlocos;
+  return {
+    blocos,
+    planejados,
+    largura: Math.max(SANTOS.cais, larguraPatio),
+    profundidade,
+    santos: true,
+  };
+}
+
+/** Água, cais com berços, navios atracados, portêineres e gate: o entorno do pátio na escala real. */
+function TerminalSantos({ largura, profundidade, navios, planejados }) {
+  const zCais = -SANTOS.retroCais; // linha d'água
+  const berco = SANTOS.cais / SANTOS.bercos;
+  const xCais = (largura - SANTOS.cais) / 2;
+  return (
+    <>
+      {/* água do estuário */}
+      <mesh rotation-x={-Math.PI / 2} position={[largura / 2, -0.6, zCais - 400]}>
+        <planeGeometry args={[largura + 1600, 800]} />
+        <meshStandardMaterial color="#1f4e6b" roughness={0.35} />
+      </mesh>
+      {/* faixa do cais */}
+      <mesh rotation-x={-Math.PI / 2} position={[largura / 2, 0.005, zCais / 2]} receiveShadow>
+        <planeGeometry args={[SANTOS.cais, SANTOS.retroCais]} />
+        <meshStandardMaterial color="#5a6069" />
+      </mesh>
+      <Html position={[xCais + SANTOS.cais / 2, 0.2, zCais / 2]} center zIndexRange={[10, 0]}>
+        <span className="rotulo-terminal">Cais de {SANTOS.cais.toLocaleString('pt-BR')} m · {SANTOS.bercos} berços</span>
+      </Html>
+      {Array.from({ length: SANTOS.bercos }, (_, i) => {
+        const cx = xCais + berco * (i + 0.5);
+        const navio = navios[i];
+        return (
+          <group key={i}>
+            {/* marca do berço */}
+            <mesh rotation-x={-Math.PI / 2} position={[xCais + berco * i, 0.03, zCais / 2]}>
+              <planeGeometry args={[0.8, SANTOS.retroCais]} />
+              <meshBasicMaterial color="#f1f3f5" />
+            </mesh>
+            {navio && <Navio cx={cx} z={zCais - SANTOS.navio.boca / 2 - 4} nome={navio} />}
+            {/* portêineres (STS): 3 por berço */}
+            {[-0.3, 0, 0.3].map((f) => (
+              <Porteiner key={f} x={cx + f * SANTOS.navio.comprimento} z={zCais + 18} />
+            ))}
+          </group>
+        );
+      })}
+      {/* blocos planejados (contorno) */}
+      {planejados.map((b, i) => (
+        <mesh key={i} rotation-x={-Math.PI / 2} position={[b.x + b.largura / 2, 0.02, b.z + b.profundidade / 2]}>
+          <planeGeometry args={[b.largura, b.profundidade]} />
+          <meshBasicMaterial color="#5c6470" transparent opacity={0.35} />
+        </mesh>
+      ))}
+      {/* gate de caminhões no fundo do terminal */}
+      <mesh position={[largura / 2, 3, profundidade + 45]} castShadow>
+        <boxGeometry args={[160, 6, 14]} />
+        <meshStandardMaterial color="#c9a227" />
+      </mesh>
+      <Html position={[largura / 2, 8, profundidade + 45]} center zIndexRange={[10, 0]}>
+        <span className="rotulo-terminal">Gate · caminhões agendados</span>
+      </Html>
+    </>
+  );
+}
+
+function Navio({ cx, z, nome }) {
+  const { comprimento, boca } = SANTOS.navio;
+  return (
+    <group position={[cx, 0, z]}>
+      <mesh position={[0, 4, 0]} castShadow>
+        <boxGeometry args={[comprimento, 14, boca]} />
+        <meshStandardMaterial color="#26313d" />
+      </mesh>
+      {/* carga no convés */}
+      <mesh position={[-15, 16, 0]} castShadow>
+        <boxGeometry args={[comprimento * 0.78, 10, boca * 0.92]} />
+        <meshStandardMaterial color="#9c5b3b" />
+      </mesh>
+      {/* superestrutura (ponte) */}
+      <mesh position={[comprimento * 0.36, 26, 0]} castShadow>
+        <boxGeometry args={[14, 34, boca * 0.9]} />
+        <meshStandardMaterial color="#e9ecef" />
+      </mesh>
+      <Html position={[0, 34, 0]} center zIndexRange={[10, 0]}>
+        <span className="rotulo-terminal">{nome}</span>
+      </Html>
+    </group>
+  );
+}
+
+function Porteiner({ x, z }) {
+  return (
+    <group position={[x, 0, z]}>
+      {[-12, 12].map((dz) => (
+        <mesh key={dz} position={[0, 25, dz]} castShadow>
+          <boxGeometry args={[2, 50, 2]} />
+          <meshStandardMaterial color="#d9480f" />
+        </mesh>
+      ))}
+      {/* lança sobre o navio */}
+      <mesh position={[0, 50, -40]} castShadow>
+        <boxGeometry args={[3, 3, 120]} />
+        <meshStandardMaterial color="#d9480f" />
+      </mesh>
+    </group>
+  );
 }
 
 /** Move a câmera suavemente até o foco (área do chão) e ângulo pedidos; depois deixa o usuário arrastar livre. */
@@ -336,14 +507,27 @@ function FichaContainer({ p }) {
   );
 }
 
-export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPilha, modoInicial = 'etd' }) {
+export function Patio3D({
+  posicoes,
+  altura = 560,
+  destaqueId = null,
+  aoClicarPilha,
+  modoInicial = 'etd',
+  cenario = 'crescente',
+  navios = [],
+}) {
   const [modo, setModo] = useState(modoInicial);
+  const [layoutEscolhido, setLayout] = useState(null); // null = segue o cenário do pátio
+  const layout = layoutEscolhido ?? (cenario === 'santos' ? 'santos' : 'compacto');
   const [sobre, setSobre] = useState(null);
   const [angulo, setAngulo] = useState(45);
   const [blocoFoco, setBlocoFoco] = useState(null); // null = pátio inteiro
   const [pedidoZoom, setPedidoZoom] = useState({});
 
-  const { blocos, largura, profundidade } = useMemo(() => layoutBlocos(posicoes), [posicoes]);
+  const { blocos, largura, profundidade, planejados = [], santos } = useMemo(
+    () => layoutBlocos(posicoes, layout),
+    [posicoes, layout],
+  );
   const itens = useMemo(() => posicoes.filter((p) => p.container), [posicoes]);
   const faixaEtd = useMemo(() => {
     const futuros = itens.map((p) => new Date(p.container.etd).getTime()).filter((t) => t >= Date.now());
@@ -351,10 +535,17 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
   }, [itens]);
 
   // Só muda (e anima a câmera) quando o foco muda de verdade, não a cada atualização ao vivo
-  const chaveFoco = blocoFoco && blocos[blocoFoco] ? blocoFoco : `tudo-${Math.round(largura)}-${Math.round(profundidade)}`;
+  const chaveFoco =
+    blocoFoco && blocos[blocoFoco] ? `${layout}-${blocoFoco}` : `${layout}-tudo-${Math.round(largura)}-${Math.round(profundidade)}`;
   const foco = useMemo(() => {
     const b = blocoFoco && blocos[blocoFoco];
     if (b) return { cx: b.x + b.largura / 2, cz: b.z + b.profundidade / 2, w: b.largura + 6, d: b.profundidade + 10 };
+    if (santos) {
+      // pátio + cais + navios + gate
+      const z0 = -SANTOS.retroCais - SANTOS.navio.boca - 10;
+      const z1 = profundidade + 60;
+      return { cx: largura / 2, cz: (z0 + z1) / 2, w: largura + 40, d: z1 - z0 };
+    }
     return { cx: largura / 2, cz: profundidade / 2, w: largura + 10, d: profundidade + 10 };
   }, [chaveFoco]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -362,11 +553,24 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
   const girar = (passo) => setAngulo((a) => a + passo);
   const zoom = (fator) => setPedidoZoom({ fator });
   const centro = [largura / 2, 0, profundidade / 2];
+  const raio = Math.max(largura, profundidade) * (santos ? 1.2 : 1);
 
   return (
     <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
       <Group justify="space-between" p="xs" gap="xs" wrap="wrap">
-        <SegmentedControl size="xs" value={modo} onChange={setModo} data={MODOS_COR} aria-label="Colorir containers por" />
+        <Group gap="xs">
+          <SegmentedControl size="xs" value={modo} onChange={setModo} data={MODOS_COR} aria-label="Colorir containers por" />
+          <SegmentedControl
+            size="xs"
+            value={layout}
+            onChange={(v) => {
+              setLayout(v);
+              setBlocoFoco(null);
+            }}
+            data={LAYOUTS}
+            aria-label="Escala do pátio"
+          />
+        </Group>
         <Legenda modo={modo} faixaEtd={faixaEtd} />
       </Group>
       <Group px="xs" pb="xs" gap={6} wrap="wrap">
@@ -387,19 +591,19 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
 
       <Box h={altura} style={{ position: 'relative', cursor: sobre ? 'pointer' : 'grab' }} bg="#2b3038">
         <Canvas shadows dpr={[1, 2]} onPointerMissed={() => setSobre(null)}>
-          <OrthographicCamera makeDefault position={[centro[0] + 300, 300, centro[2] + 300]} zoom={2} near={1} far={3000} />
+          <OrthographicCamera makeDefault position={[centro[0] + 300, 300, centro[2] + 300]} zoom={2} near={1} far={8000} />
           <color attach="background" args={['#2b3038']} />
           <hemisphereLight args={['#ffffff', '#3a3f47', 1.1]} />
           <directionalLight
-            position={[centro[0] - 120, 220, centro[2] + 160]}
+            position={[centro[0] - raio * 0.4, raio * 0.7, centro[2] + raio * 0.5]}
             intensity={1.6}
             castShadow
             shadow-mapSize={[2048, 2048]}
-            shadow-camera-left={-Math.max(largura, profundidade)}
-            shadow-camera-right={Math.max(largura, profundidade)}
-            shadow-camera-top={Math.max(largura, profundidade)}
-            shadow-camera-bottom={-Math.max(largura, profundidade)}
-            shadow-camera-far={1000}
+            shadow-camera-left={-raio}
+            shadow-camera-right={raio}
+            shadow-camera-top={raio}
+            shadow-camera-bottom={-raio}
+            shadow-camera-far={raio * 4}
             shadow-bias={-0.0005}
           >
             <object3D attach="target" position={centro} />
@@ -408,6 +612,9 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
             <planeGeometry args={[largura + 60, profundidade + 60]} />
             <meshStandardMaterial color="#363b43" />
           </mesh>
+          {santos && (
+            <TerminalSantos largura={largura} profundidade={profundidade} navios={navios} planejados={planejados} />
+          )}
           <Chao blocos={blocos} blocoFoco={blocoFoco} aoFocar={setBlocoFoco} />
           <Containers
             itens={itens}
@@ -425,7 +632,7 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
             enableRotate={false}
             enableDamping={false}
             screenSpacePanning
-            minZoom={0.3}
+            minZoom={0.1}
             maxZoom={80}
             zoomToCursor
           />
@@ -472,6 +679,10 @@ export function Patio3D({ posicoes, altura = 560, destaqueId = null, aoClicarPil
       <Text size="xs" c="dimmed" px="xs" pb="xs">
         Arraste para mover o mapa · roda do mouse para zoom · botões à direita para girar · clique no nome de um bloco
         para aproximar · {itens.length.toLocaleString('pt-BR')} containers em {nomesBlocos.length} blocos
+        {santos &&
+          ` · escala real: cais de ${SANTOS.cais.toLocaleString('pt-BR')} m, blocos de ${Math.round(
+            SANTOS.bloco.pilhas * PASSO_PILHA,
+          )} m${planejados.length ? ` · ${planejados.length} blocos em contorno: o que falta para o porte de um terminal de Santos` : ''}`}
       </Text>
     </Paper>
   );

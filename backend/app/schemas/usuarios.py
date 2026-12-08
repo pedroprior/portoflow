@@ -43,7 +43,7 @@ class LoginEntrada(BaseModel):
     senha: str
 
     model_config = ConfigDict(
-        json_schema_extra={"examples": [{"email": "admin@portoflow.com.br", "senha": "sua-senha"}]}
+        json_schema_extra={"examples": [{"email": "admin@portside.com.br", "senha": "sua-senha"}]}
     )
 
 
@@ -76,7 +76,7 @@ class UsuarioCriar(BaseModel):
             "examples": [
                 {
                     "nome": "Carlos Lima",
-                    "email": "carlos@portoflow.com.br",
+                    "email": "carlos@portside.com.br",
                     "senha": "senhaInicial1",
                     "papel": "operador",
                     "cliente_id": None,

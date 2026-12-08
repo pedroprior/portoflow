@@ -60,7 +60,7 @@ export function Layout() {
             <ThemeIcon size="md" radius="sm" aria-hidden>
               <IconContainer size={18} />
             </ThemeIcon>
-            <Text fw={700}>PortoFlow</Text>
+            <Text fw={700}>Portside</Text>
           </Group>
           <Group gap="sm" wrap="nowrap">
             <Text size="sm" visibleFrom="xs" truncate maw={180}>

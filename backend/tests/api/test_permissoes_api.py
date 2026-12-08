@@ -18,6 +18,7 @@ ROTAS_ADMIN = [
     ("delete", "/containers/1/bloqueios/1"),
     ("get", "/monitor/painel"),
     ("post", "/patio/blocos"),
+    ("post", "/simulacao/cenario/santos"),
 ]
 
 ROTAS_EQUIPE = [

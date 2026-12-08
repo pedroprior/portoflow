@@ -3,10 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import registrar_handlers
-from app.routers import agenda, auth, containers, escalas, monitor, usuarios
+from app.routers import agenda, auth, cenario, containers, escalas, monitor, usuarios
 
 DESCRICAO = """
-API do **PortoFlow**: gestão de containers em terminal portuário.
+API do **Portside**: gestão de containers em terminal portuário.
 
 Perfis: `admin`, `operador` e `externo`. Para testar rotas protegidas, faça
 `POST /auth/login`, copie o `access_token` e use o botão **Authorize**.
@@ -14,7 +14,7 @@ Perfis: `admin`, `operador` e `externo`. Para testar rotas protegidas, faça
 
 
 def criar_app() -> FastAPI:
-    app = FastAPI(title="PortoFlow API", version="1.0.0", description=DESCRICAO)
+    app = FastAPI(title="Portside API", version="1.0.0", description=DESCRICAO)
 
     app.add_middleware(
         CORSMiddleware,
@@ -25,7 +25,7 @@ def criar_app() -> FastAPI:
     )
     registrar_handlers(app)
 
-    for modulo in (auth, usuarios, escalas, containers, agenda, monitor):
+    for modulo in (auth, usuarios, escalas, containers, agenda, monitor, cenario):
         app.include_router(modulo.router)
 
     @app.get("/saude", tags=["Infra"], summary="Verificação de saúde")

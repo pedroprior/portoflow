@@ -53,6 +53,17 @@
 .rotulo-bloco:hover {
   background: var(--mantine-color-blue-7);
 }
+.rotulo-terminal {
+  white-space: nowrap;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  color: #e7f5ff;
+  background: rgba(12, 38, 56, 0.8);
+  border: 1px solid rgba(116, 192, 252, 0.4);
+  padding: 2px 7px;
+  border-radius: 4px;
+  pointer-events: none;
+  user-select: none;
+}
 .dica-3d {
   white-space: nowrap;
   font: 12px/1.35 system-ui, sans-serif;

@@ -156,7 +156,7 @@ UQ `(bloco, fileira, pilha, altura)`. O endereço legível é `A-01-02-3`.
 
 ## Regras cobradas e como foram atendidas
 
-| Regra do enunciado | No PortoFlow |
+| Regra do enunciado | No Portside |
 | --- | --- |
 | Valores em NUMERIC(10,2), nunca FLOAT | `container.peso_kg NUMERIC(10,2)`. FLOAT é binário e não representa 0,1 com exatidão (`0.1*3 = 0.30000000000000004`); somas de peso acumulariam erro. A API devolve o valor como texto (`"12500.50"`) para não perder precisão no JSON. Ver o teste `test_container_peso_e_decimal_exato`. |
 | Preço do momento da compra no item | `movimentacao` guarda origem e destino do momento: mover o container depois não altera o histórico. |

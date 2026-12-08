@@ -176,3 +176,35 @@ def test_liberar_bloqueio_permite_nova_retirada(db, fab, externo, admin):
     with pytest.raises(ErroAPI) as erro:
         containers.liberar(db, admin, c.id, bloqueio.id)
     assert erro.value.codigo == "ja_liberado"
+
+
+def test_gate_in_tenta_outra_sugestao_quando_outro_caminhao_pegou_a_vaga(db, fab, operador, cenario, monkeypatch):
+    """Dois gate-ins ao mesmo tempo recebem a mesma sugestão: quem perde tenta de novo."""
+    c = cenario["container"]
+    tomada = cenario["posicoes"][0]
+    fab.container(status="no_patio", posicao=tomada)  # o outro caminhão gravou antes
+    original = portao.patio.candidatos_posicao
+    chamadas = []
+
+    def lista_velha_na_primeira(db_, container=None, limite=20):
+        chamadas.append(1)
+        return [tomada] if len(chamadas) == 1 else original(db_, container, limite)
+
+    monkeypatch.setattr(portao.patio, "candidatos_posicao", lista_velha_na_primeira)
+    resultado = portao.registrar_entrada(db, operador, _entrada(c))
+
+    assert len(chamadas) == 2
+    assert resultado.status == "no_patio"
+    assert resultado.posicao_id != tomada.id
+
+
+def test_gate_in_pula_pilha_em_uso_e_fica_com_a_proxima_melhor(db, operador, cenario, monkeypatch):
+    """Com SKIP LOCKED, a pilha que outro gate-in está usando é pulada, sem esperar na fila."""
+    c = cenario["container"]
+    primeira = portao.patio.candidatos_posicao(db, c)[0]
+    monkeypatch.setattr(portao.patio, "tentar_travar_pilha", lambda db_, p: p.pilha != primeira.pilha)
+
+    resultado = portao.registrar_entrada(db, operador, _entrada(c))
+
+    assert resultado.status == "no_patio"
+    assert resultado.posicao.pilha != primeira.pilha

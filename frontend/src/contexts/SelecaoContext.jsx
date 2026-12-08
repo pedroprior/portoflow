@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 /**
- * "Carrinho" do PortoFlow: containers escolhidos pelo cliente antes de agendar.
+ * "Carrinho" do Portside: containers escolhidos pelo cliente antes de agendar.
  * Fica só no front-end porque só vira dado quando a vaga da janela é reservada.
  */
 const SelecaoContext = createContext(null);

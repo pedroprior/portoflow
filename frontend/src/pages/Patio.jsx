@@ -119,7 +119,19 @@ export default function Patio() {
   const consulta = useQuery({
     queryKey: ['patio', 'mapa'],
     queryFn: () => api.get('/patio/posicoes').then((r) => r.data),
-    refetchInterval: 3000, // mapa ao vivo: acompanha o portão e os robôs da simulação
+    // mapa ao vivo: acompanha o portão e os robôs; pátio em escala Santos (18 mil posições) atualiza mais devagar
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 5000 ? 10_000 : 3000),
+  });
+  // Escala Santos (botão na tela Simulação): o 3D abre no layout do terminal em metros reais
+  const cenario = useQuery({
+    queryKey: ['simulacao', 'cenario'],
+    queryFn: () => api.get('/simulacao/cenario').then((r) => r.data),
+    staleTime: 60_000,
+  });
+  const atracadas = useQuery({
+    queryKey: ['escalas', 'atracada'],
+    queryFn: () => api.get('/escalas', { params: { status: 'atracada' } }).then((r) => r.data),
+    refetchInterval: 15_000,
   });
   const local = useLocation();
   const [vista, setVista] = useState('3d');
@@ -175,6 +187,8 @@ export default function Patio() {
               altura={680}
               destaqueId={achado?.container?.id}
               aoClicarPilha={setPilhaAberta}
+              cenario={cenario.data?.cenario}
+              navios={(atracadas.data ?? []).map((e) => `${e.navio.nome} · ${e.viagem}`)}
             />
           </Suspense>
         </Estado>

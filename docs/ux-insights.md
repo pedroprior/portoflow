@@ -35,7 +35,7 @@ sistemas do setor (TOS, *Terminal Operating Systems*, como Navis N4 e Tideworks)
 
 ## Como isso virou interface
 
-| Insight | Decisão no PortoFlow |
+| Insight | Decisão no Portside |
 | --- | --- |
 | 1. Exceções são o gargalo; a maioria é evitável antes da chegada | **Pré-checagem** (`GET /portao/consulta`): antes de gravar, a tela lista cada pendência em linguagem simples e **o que fazer** com ela. Na tela **Agendar**, o cliente não consegue escolher container bloqueado nem combinação inválida, e vê o motivo; o erro aparece em casa, não no portão. |
 | 2. Cada minuto multiplica pela fila | Portão operado **só pelo teclado**: o campo já vem com foco, *Enter* consulta, o botão de registrar já vem focado, e *Enter* registra. A busca aceita **placa**, o identificador que o operador tem na frente; pela placa aparecem todos os containers do caminhão. Ao terminar, o campo limpa e volta o foco. |

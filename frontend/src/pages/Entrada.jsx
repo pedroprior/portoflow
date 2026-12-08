@@ -70,7 +70,7 @@ export function Login() {
   });
 
   return (
-    <Moldura titulo="PortoFlow" subtitulo="Gestão de containers do terminal">
+    <Moldura titulo="Portside" subtitulo="Gestão de containers do terminal">
       <form onSubmit={enviar} noValidate>
         <Stack>
           {erro && (

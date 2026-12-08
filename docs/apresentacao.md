@@ -18,7 +18,7 @@ Deixe abertos: http://localhost:5173 (uma aba anônima por perfil) e http://loca
    - Em **Agendar**, escolha o dia e a janela, informe a placa e confirme. Anote o número `AG...`.
 3. **Janela lotada (409):** no Cadastros (admin), crie uma janela com 1 vaga; agende duas vezes. A segunda
    mostra a mensagem, e **Meus agendamentos** confirma que nada foi gravado.
-4. **Operador no portão:** faça login como `operador@portoflow.com.br`.
+4. **Operador no portão:** faça login como `operador@portside.com.br`.
    - Digite a placa e tecle Enter: aparecem os 2 containers, com a posição sugerida no chão.
    - Tecle Enter, Enter: as entradas são registradas e o campo volta ao início.
    - Digite o código do container bloqueado do seed: a tela mostra **Não liberar o caminhão**, o motivo e o que fazer.

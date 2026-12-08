@@ -136,9 +136,12 @@ def movimentar(
     summary="Posições do pátio; livres=true traz só as que podem receber container",
 )
 def posicoes(
-    livres: bool = False, _: Usuario = Depends(equipe_terminal), db: Session = Depends(get_db)
+    livres: bool = False,
+    bloco: str | None = Query(default=None, max_length=5, description="Só as posições deste bloco"),
+    _: Usuario = Depends(equipe_terminal),
+    db: Session = Depends(get_db),
 ):
-    return patio.listar_posicoes(db, somente_livres=livres)
+    return patio.listar_posicoes(db, somente_livres=livres, bloco=bloco)
 
 
 @router.post(

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.constantes import Operacao, StatusAgendamento, StatusContainer, TipoMovimentacao
-from app.core.errors import conflito, invalido, nao_encontrado, requisicao_ruim
+from app.core.errors import ErroAPI, conflito, invalido, nao_encontrado, requisicao_ruim
 from app.core.tempo import agora_utc, como_utc
 from app.models import Agendamento, Container, Movimentacao, PosicaoPatio, Usuario
 from app.repositories import containers as repo
@@ -56,7 +56,45 @@ def _cumprir_se_completo(agendamento: Agendamento, status_final: str) -> None:
         agendamento.status = StatusAgendamento.CUMPRIDO
 
 
+# Gate-ins ao mesmo tempo recebem a mesma sugestão (ela é determinística) e só o primeiro
+# fica com a vaga. Quando a posição foi escolhida pelo sistema, o perdedor tenta de novo,
+# do zero, com uma sugestão nova, em vez de devolver 409 ao operador (achado na Escala Santos).
+TENTATIVAS_SUGESTAO = 5
+CONFLITOS_DE_VAGA = {"posicao_ocupada", "sem_apoio"}
+
+
 def registrar_entrada(
+    db: Session, operador: Usuario, dados: PortaoEntrada, agora: datetime | None = None
+) -> Container:
+    for tentativa in range(1, TENTATIVAS_SUGESTAO + 1):
+        try:
+            return _registrar_entrada(db, operador, dados, agora)
+        except ErroAPI as e:
+            escolhida_pelo_operador = dados.posicao_id is not None
+            if escolhida_pelo_operador or e.codigo not in CONFLITOS_DE_VAGA or tentativa == TENTATIVAS_SUGESTAO:
+                raise
+            db.rollback()  # solta a trava da pilha perdida e enxerga o que o outro gravou
+    raise AssertionError("inalcançável")
+
+
+def _melhor_posicao_livre(db: Session, container: Container) -> PosicaoPatio:
+    """Primeira das melhores posições cuja pilha não esteja em uso por outro gate-in agora."""
+    candidatos = patio.candidatos_posicao(db, container)
+    if not candidatos:
+        raise conflito("patio_cheio", "Não há posição livre no pátio")
+    for destino in candidatos:
+        if not patio.tentar_travar_pilha(db, destino):
+            continue  # outro caminhão está nessa pilha: próxima
+        try:
+            patio.validar_destino(db, destino)  # confere de novo já com a pilha travada
+            return destino
+        except ErroAPI as e:
+            if e.codigo not in CONFLITOS_DE_VAGA:
+                raise
+    raise conflito("posicao_ocupada", "As melhores posições foram ocupadas agora; tente de novo")
+
+
+def _registrar_entrada(
     db: Session, operador: Usuario, dados: PortaoEntrada, agora: datetime | None = None
 ) -> Container:
     agora = como_utc(agora) if agora else agora_utc()
@@ -69,12 +107,11 @@ def registrar_entrada(
         destino = db.get(PosicaoPatio, dados.posicao_id)
         if destino is None:
             raise nao_encontrado("Posição não encontrada")
+        patio.travar_pilhas(db, destino)
+        patio.validar_destino(db, destino)  # confere de novo já com a pilha travada
     else:
-        destino = patio.sugerir_posicao(db, container)
-        if destino is None:
-            raise conflito("patio_cheio", "Não há posição livre no pátio")
-    patio.travar_pilhas(db, destino)
-    patio.validar_destino(db, destino)  # confere de novo já com a pilha travada
+        destino = _melhor_posicao_livre(db, container)
+
 
     container.posicao_id = destino.id
     container.status = StatusContainer.NO_PATIO

@@ -1,4 +1,4 @@
-# PortoFlow: gestão de containers em terminal portuário
+# Portside: gestão de containers em terminal portuário
 
 Documento de apresentação do projeto: introdução, explicação, regras de negócio, detalhes técnicos e conclusão.
 Para o roteiro da demonstração e as respostas da arguição, veja [apresentacao.md](apresentacao.md).
@@ -11,7 +11,7 @@ Um terminal de containers recebe todos os dias caminhões que **entregam** carga
 **retiram** cargas importadas. Sem controle, o resultado é fila no portão, caminhão chegando sem hora marcada,
 container "perdido" no pátio e retrabalho com o guindaste para tirar um container que ficou embaixo de outro.
 
-O **PortoFlow** organiza esse fluxo de ponta a ponta:
+O **Portside** organiza esse fluxo de ponta a ponta:
 
 - o **cliente** (transportadora, importador ou exportador) **agenda** a ida do caminhão numa janela de horário;
 - o **operador do portão** confere o agendamento e registra a **entrada (gate-in)** e a **saída (gate-out)**;
@@ -202,13 +202,13 @@ docker compose --profile testes run --rm testes     # testes
 docker compose --profile simulacao up --build -d    # robôs: painel em http://localhost:8089
 ```
 
-Login de demonstração: **admin@portoflow.com.br / admin** (operador e clientes também com a senha `admin`).
+Login de demonstração: **admin@portside.com.br / admin** (operador e clientes também com a senha `admin`).
 
 ---
 
 ## 5. Conclusão
 
-O PortoFlow cobre o fluxo real de um terminal (agendar, entrar, armazenar, movimentar, bloquear e sair) com
+O Portside cobre o fluxo real de um terminal (agendar, entrar, armazenar, movimentar, bloquear e sair) com
 regras de negócio aplicadas **no servidor e no banco**, não só na tela. Os pontos que mais se destacam:
 
 - **Consistência sob concorrência**: a disputa pela última vaga ou pela mesma posição sempre termina com um

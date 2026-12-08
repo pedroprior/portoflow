@@ -1,4 +1,4 @@
-"""Robôs de simulação do PortoFlow (Locust).
+"""Robôs de simulação do Portside (Locust).
 
 Cada classe é um tipo de robô; cada "usuário" do Locust é uma instância
 rodando em paralelo, usando a API de verdade, com as mesmas regras e travas
@@ -24,6 +24,17 @@ posição ocupada...). Elas contam como sucesso e aparecem no painel com o nome
 "<ação> [409 <codigo>]", para ver quantas vezes cada regra disparou.
 Qualquer 5xx, 401/403 ou 422 conta como falha: é bug (no sistema ou no robô).
 
+Escala Santos: o botão na tela Simulação (POST /simulacao/cenario/santos) abre o pátio com as
+dimensões de um terminal de Santos. Os robôs percebem pelo GET /simulacao/cenario e vão direto
+às metas da última fase (porto.SANTOS), sem esperar o crescimento.
+
+Opções no formulário do Locust (ou por variável de ambiente):
+- Velocidade (SIM_VELOCIDADE): x1, x10 ou x100. Os robôs esperam 10 ou 100 vezes menos entre
+  as ações, cadastram mais containers por rodada e o porto cresce mais rápido. O teto real é
+  a vazão da API: em x100 o Locust mostra onde ela satura.
+- Ocupação inicial (SIM_OCUPACAO_INICIAL): % do pátio já cheio ao dar Start (ex.: 70), posto de
+  uma vez pela API (POST /simulacao/encher), arrumado por ETD.
+
 Uso (pelo Docker): docker compose --profile simulacao up --build
 e abra http://localhost:8089. Para encher o pátio primeiro, rode uma vez
 com --exclude-tags retirada.
@@ -33,6 +44,7 @@ import logging
 import os
 import random
 import string
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -42,12 +54,12 @@ import porto
 
 SENHA_ADMIN = os.environ.get("SEED_SENHA_ADMIN") or "admin"  # padrão = conta de demonstração do seed
 SENHA_PADRAO = os.environ.get("SEED_SENHA_PADRAO") or "admin"
-ADMIN = "admin@portoflow.com.br"
-OPERADOR = "operador@portoflow.com.br"
+ADMIN = "admin@portside.com.br"
+OPERADOR = "operador@portside.com.br"
 CLIENTES = ["ana@transportesoeste.com.br", "bruno@importadorasul.com.br"]
 
 # Contas das empresas que o RoboComercial traz durante a simulação (compartilhadas entre os robôs)
-DOMINIO_SIM = "sim.portoflow.com.br"
+DOMINIO_SIM = "sim.portside.com.br"
 SENHA_ROBOS = "robo-porto-2026"  # a API exige 8+ caracteres para contas criadas pelo admin
 CONTAS_CLIENTES = list(CLIENTES)
 SENHAS = {email: SENHA_PADRAO for email in CLIENTES}
@@ -62,14 +74,50 @@ ESPERADOS = {400, 404, 409}  # regra de negócio barrando a ação: o sistema fu
 DURACAO_JANELA = timedelta(hours=2)
 VAGAS_JANELA = 500  # máximo aceito pela API
 TAMANHO_BLOCO = {"fileiras": 8, "pilhas": 6, "alturas": 5}  # 240 posições por bloco novo
+BLOCO_SANTOS = {"fileiras": 6, "pilhas": 20, "alturas": 5}  # bloco de RTG de Santos: 600 posições
 EXPANDIR_ACIMA_DE = 75  # % de ocupação do pátio
 
 
 def aguardando_alvo(empresas: int) -> int:
     """Quantos containers a caminho do terminal o admin mantém: cresce com o número de empresas."""
-    return max(60, min(600, 10 * empresas))
+    teto = (2000 if cenario_atual() == "santos" else 600) * min(RITMO["x"], 10)
+    return max(60, min(teto, 10 * empresas * min(RITMO["x"], 10)))
 
 log = logging.getLogger("simulador")
+
+# Velocidade da simulação (x1, x10, x100): lida do formulário do Locust no Start
+RITMO = {"x": int(os.environ.get("SIM_VELOCIDADE") or 1)}
+
+
+def ritmo(minimo: float, maximo: float):
+    """wait_time que encolhe com a velocidade: x10 = 10 vezes mais ações por robô."""
+    return lambda _robo: random.uniform(minimo, maximo) / RITMO["x"]
+
+
+@events.init_command_line_parser.add_listener
+def opcoes_da_simulacao(parser):
+    parser.add_argument(
+        "--velocidade", choices=["1", "10", "100"], default=os.environ.get("SIM_VELOCIDADE") or "1",
+        include_in_web_ui=True, help="Velocidade da simulação: x1, x10 ou x100",
+    )
+    parser.add_argument(
+        "--ocupacao-inicial", type=int, default=int(os.environ.get("SIM_OCUPACAO_INICIAL") or 0),
+        include_in_web_ui=True, help="Ocupação inicial do pátio no Start, em porcentagem (0 = como está; ex.: 70)",
+    )
+
+_cenario = {"valor": "crescente", "ate": 0.0, "host": None}
+
+
+def cenario_atual() -> str:
+    """'crescente' ou 'santos', lido da API (GET /simulacao/cenario) no máximo a cada 15 s."""
+    if _cenario["host"] and time.monotonic() >= _cenario["ate"]:
+        _cenario["ate"] = time.monotonic() + 15
+        try:
+            s = _sessao_admin(_cenario["host"])
+            _cenario["valor"] = s.get(f"{_cenario['host']}/simulacao/cenario", timeout=10).json()["cenario"]
+        except (requests.RequestException, KeyError, ValueError) as e:
+            log.warning("Não consegui ler o cenário: %s", e)
+    return _cenario["valor"]
 
 
 # --- utilidades ---------------------------------------------------------------
@@ -185,7 +233,7 @@ class Robo(HttpUser):
 
 class RoboCliente(Robo):
     weight = 6
-    wait_time = between(1, 3)
+    wait_time = ritmo(1, 3)
 
     def on_start(self):
         self.email = random.choice(CONTAS_CLIENTES)
@@ -245,7 +293,7 @@ class RoboCliente(Robo):
 
 class RoboPortao(Robo):
     weight = 3
-    wait_time = between(1, 2)
+    wait_time = ritmo(1, 2)
     email = OPERADOR
 
     @task
@@ -278,15 +326,22 @@ class RoboPortao(Robo):
         pos = container.get("posicao")
         if not pos:
             return False
-        posicoes = self.chamar("get", "/patio/posicoes", "pátio: posições") or []
+        posicoes = self.chamar(
+            "get", "/patio/posicoes", "pátio: posições do bloco", params={"bloco": pos["bloco"]},
+        ) or []
         mesma_pilha = lambda p: (p["bloco"], p["fileira"], p["pilha"]) == (pos["bloco"], pos["fileira"], pos["pilha"])  # noqa: E731
         acima = sorted(
             (p for p in posicoes if mesma_pilha(p) and p["altura"] > pos["altura"] and p["ocupada"]),
             key=lambda p: -p["altura"],
         )
         for p in acima:  # de cima para baixo
-            livres = [q for q in self.chamar("get", "/patio/posicoes", "pátio: livres", params={"livres": "true"}) or []
-                      if not mesma_pilha(q)]
+            livres = [q for q in self.chamar(
+                "get", "/patio/posicoes", "pátio: livres do bloco", params={"livres": "true", "bloco": pos["bloco"]},
+            ) or [] if not mesma_pilha(q)]
+            if not livres:
+                livres = [q for q in self.chamar(
+                    "get", "/patio/posicoes", "pátio: livres", params={"livres": "true"},
+                ) or [] if not mesma_pilha(q)]
             if not livres:
                 return False
             destino = min(livres, key=lambda q: q["altura"])
@@ -301,13 +356,23 @@ class RoboPortao(Robo):
 
 class RoboPatio(Robo):
     weight = 1
-    wait_time = between(3, 6)
+    wait_time = ritmo(3, 6)
     email = OPERADOR
+    blocos: list[str] = []
 
     @task
     def baixar_pilha_alta(self):
-        """Arrumação: leva o topo da pilha mais alta para um chão livre (pilhas baixas = menos remanejamento)."""
-        posicoes = self.chamar("get", "/patio/posicoes", "pátio: posições") or []
+        """Arrumação: leva o topo da pilha mais alta para um chão livre (pilhas baixas = menos remanejamento).
+
+        Um bloco por vez, como o operador de um RTG: no pátio de Santos são 18 mil posições.
+        """
+        if not self.blocos or random.random() < 0.01:
+            self.blocos = sorted({p["bloco"] for p in self.chamar("get", "/patio/posicoes", "pátio: posições") or []})
+        if not self.blocos:
+            return
+        posicoes = self.chamar(
+            "get", "/patio/posicoes", "pátio: posições do bloco", params={"bloco": random.choice(self.blocos)},
+        ) or []
         ocupadas = [p for p in posicoes if p["ocupada"]]
         chao_livre = [p for p in posicoes if p["altura"] == 1 and not p["ocupada"]]
         if not ocupadas or not chao_livre:
@@ -324,7 +389,7 @@ class RoboPatio(Robo):
 class RoboAdmin(Robo):
     weight = 1
     fixed_count = 1
-    wait_time = between(2, 4)
+    wait_time = ritmo(2, 4)
     email = ADMIN
 
     @task(2)
@@ -350,7 +415,7 @@ class RoboAdmin(Robo):
         if pagina is None:
             return
         faltam = aguardando_alvo(len(clientes)) - pagina["total"]
-        for _ in range(min(faltam, 15)):
+        for _ in range(min(faltam, 15 * RITMO["x"], 300)):
             self.chamar(
                 "post", "/containers", "containers: cadastrar",
                 json={
@@ -393,21 +458,23 @@ class RoboComercial(Robo):
     @task
     def crescer(self):
         dia = porto.dia_atual()
-        meta = porto.alvo(dia)
+        cenario = cenario_atual()
+        meta = porto.alvo(dia * RITMO["x"], cenario)  # x10: o porto cresce 10 vezes mais rápido
+        lote = 10 if cenario == "santos" else 3  # Santos: chega logo nas metas
         if int(dia) != self.ultimo_dia:
             self.ultimo_dia = int(dia)
             log.info(
                 "Dia %d do porto - %s: meta de %d empresas, %d navios, %d robôs",
                 int(dia), meta["fase"], meta["empresas"], meta["navios"], meta["robos"],
             )
-        self.trazer_empresas(meta["empresas"])
-        navios = self.trazer_navios(meta["navios"])
+        self.trazer_empresas(meta["empresas"], lote)
+        navios = self.trazer_navios(meta["navios"], lote)
         self.programar_escalas(navios)
-        self.expandir_patio()
+        self.expandir_patio(cenario)
 
-    def trazer_empresas(self, meta: int):
+    def trazer_empresas(self, meta: int, lote: int = 3):
         ativos = [c for c in self.chamar("get", "/clientes", "clientes: listar") or [] if c["ativo"]]
-        for _ in range(min(meta - len(ativos), 3)):  # no máximo 3 por rodada: crescimento gradual
+        for _ in range(min(meta - len(ativos), lote)):  # poucas por rodada: crescimento gradual
             cliente = self.chamar("post", "/clientes", "comercial: nova empresa", json=porto.empresa())
             if cliente:
                 email = f"compras{cliente['id']}@{DOMINIO_SIM}"
@@ -424,9 +491,9 @@ class RoboComercial(Robo):
                 if conta:
                     registrar_conta(email)
 
-    def trazer_navios(self, meta: int) -> list[dict]:
+    def trazer_navios(self, meta: int, lote: int = 3) -> list[dict]:
         navios = self.chamar("get", "/navios", "navios: listar") or []
-        for _ in range(min(meta - len(navios), 2)):
+        for _ in range(min(meta - len(navios), max(2, lote // 2))):
             novo = self.chamar("post", "/navios", "comercial: novo navio", json=porto.navio())
             if novo:
                 navios.append(novo)
@@ -458,11 +525,12 @@ class RoboComercial(Robo):
                 },
             )
 
-    def expandir_patio(self):
+    def expandir_patio(self, cenario: str = "crescente"):
         painel = self.chamar("get", "/monitor/painel", "monitor: painel", params={"eventos": 1})
         if painel and painel["patio"]["ocupacao_pct"] >= EXPANDIR_ACIMA_DE:
             bloco = porto.nome_bloco(painel["patio"]["blocos"])
-            if self.chamar("post", "/patio/blocos", "comercial: abrir bloco", json={"bloco": bloco, **TAMANHO_BLOCO}):
+            tamanho = BLOCO_SANTOS if cenario == "santos" else TAMANHO_BLOCO
+            if self.chamar("post", "/patio/blocos", "comercial: abrir bloco", json={"bloco": bloco, **tamanho}):
                 log.info("Pátio com %.0f%%: bloco %s aberto", painel["patio"]["ocupacao_pct"], bloco)
 
 
@@ -475,7 +543,9 @@ class CrescimentoPorto(LoadTestShape):
         limite = getattr(opcoes, "run_time", None)  # -t: o Locust só respeita se o formato ler
         if limite and tempo >= limite:
             return None  # encerra o teste
-        return porto.alvo(tempo / 60 / porto.MINUTOS_POR_DIA)["robos"], 5
+        cenario = cenario_atual()
+        dia = tempo / 60 / porto.MINUTOS_POR_DIA * RITMO["x"]
+        return porto.alvo(dia, cenario)["robos"], 10 if cenario == "santos" else 5
 
 
 def nova_janela() -> dict:
@@ -502,6 +572,20 @@ def abrir_janela(environment, **_):
     Também zera o relógio do porto e recupera as contas das empresas de rodadas anteriores.
     """
     porto.reiniciar_relogio()
+    _cenario.update(host=environment.host, ate=0.0)
+    opcoes = environment.parsed_options
+    RITMO["x"] = int(getattr(opcoes, "velocidade", None) or RITMO["x"])
+    log.info("Cenário do pátio: %s | velocidade x%d", cenario_atual(), RITMO["x"])
+    ocupacao = int(getattr(opcoes, "ocupacao_inicial", 0) or 0)
+    if ocupacao > 0:
+        try:
+            r = _sessao_admin(environment.host).post(
+                f"{environment.host}/simulacao/encher", json={"ocupacao_pct": min(ocupacao, 95)}, timeout=600,
+            )
+            r.raise_for_status()
+            log.info("Carga inicial: %d containers postos no pátio, ocupação %.1f%%", r.json()["inseridos"], r.json()["ocupacao_pct"])
+        except requests.RequestException as e:
+            log.error("Não consegui encher o pátio: %s", e)
     try:
         s = _sessao_admin(environment.host)
         for u in s.get(f"{environment.host}/usuarios", timeout=10).json():

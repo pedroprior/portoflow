@@ -12,19 +12,20 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.constantes import StatusAgendamento, StatusContainer, StatusEscala, TipoMovimentacao
 from app.core.tempo import agora_utc, como_utc
 from app.models import Agendamento, Cliente, Container, Escala, Movimentacao, Navio, PosicaoPatio
-from app.services.patio import bloqueia
+from app.services.patio import bloqueia, ocupantes_leves
 
 
 def _conflitos_de_empilhamento(db: Session) -> int:
     """Containers em cima de outro que sai antes: cada um é um remanejamento futuro garantido."""
-    ocupantes = {
-        (c.posicao.bloco, c.posicao.fileira, c.posicao.pilha, c.posicao.altura): c
-        for c in db.scalars(
-            select(Container)
-            .options(selectinload(Container.posicao), selectinload(Container.escala))
-            .where(Container.posicao_id.is_not(None))
+    leves = ocupantes_leves(db)
+    enderecos = {
+        pid: (b, f, pi, a)
+        for pid, b, f, pi, a in db.execute(
+            select(PosicaoPatio.id, PosicaoPatio.bloco, PosicaoPatio.fileira, PosicaoPatio.pilha, PosicaoPatio.altura)
         )
+        if pid in leves
     }
+    ocupantes = {enderecos[pid]: c for pid, c in leves.items()}
     total = 0
     for (bloco, fileira, pilha, altura), c in ocupantes.items():
         abaixo = (ocupantes.get((bloco, fileira, pilha, a)) for a in range(1, altura))

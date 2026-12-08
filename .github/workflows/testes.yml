@@ -15,16 +15,16 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: portoflow
-          POSTGRES_USER: portoflow
+          POSTGRES_DB: portside
+          POSTGRES_USER: portside
           POSTGRES_PASSWORD: ci-${{ github.run_id }}
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U portoflow"
+          --health-cmd "pg_isready -U portside"
           --health-interval 5s --health-timeout 3s --health-retries 10
 
     env:
-      DATABASE_URL: postgresql+psycopg://portoflow:ci-${{ github.run_id }}@localhost:5432/portoflow
+      DATABASE_URL: postgresql+psycopg://portside:ci-${{ github.run_id }}@localhost:5432/portside
 
     steps:
       - uses: actions/checkout@v4

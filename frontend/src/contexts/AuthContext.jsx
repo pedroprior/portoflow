@@ -26,8 +26,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    window.addEventListener('portoflow:sessao-expirada', sair);
-    return () => window.removeEventListener('portoflow:sessao-expirada', sair);
+    window.addEventListener('portside:sessao-expirada', sair);
+    return () => window.removeEventListener('portside:sessao-expirada', sair);
   }, [sair]);
 
   const entrar = useCallback(async (email, senha) => {

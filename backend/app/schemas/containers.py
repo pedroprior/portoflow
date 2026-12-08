@@ -138,7 +138,7 @@ class BlocoEntrada(BaseModel):
 
     bloco: str = Field(pattern=r"^[A-Z]{1,2}$", description="Letra(s) do bloco, ex.: C")
     fileiras: int = Field(ge=1, le=20)
-    pilhas: int = Field(ge=1, le=10)
+    pilhas: int = Field(ge=1, le=40, description="Pilhas de 40' ao longo do bloco (RTG de Santos: 20)")
     alturas: int = Field(default=ALTURA_MAXIMA, ge=1, le=ALTURA_MAXIMA)
 
     model_config = ConfigDict(

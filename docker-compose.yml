@@ -1,4 +1,4 @@
-name: portoflow
+name: portside
 
 services:
   db:
@@ -6,31 +6,31 @@ services:
     # Cabe o pool de todos os workers da API (API_WORKERS x (DB_POOL_SIZE + DB_MAX_OVERFLOW)) + folga
     command: postgres -c max_connections=${PG_MAX_CONEXOES:-200}
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-portoflow}
-      POSTGRES_USER: ${POSTGRES_USER:-portoflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portoflow}
+      POSTGRES_DB: ${POSTGRES_DB:-portside}
+      POSTGRES_USER: ${POSTGRES_USER:-portside}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portside}
     volumes:
       - dados_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portoflow} -d ${POSTGRES_DB:-portoflow}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portside} -d ${POSTGRES_DB:-portside}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # Valores do .env, se existir; sem ele, sobe com a conta de demonstração (admin@portoflow.com.br / admin).
+  # Valores do .env, se existir; sem ele, sobe com a conta de demonstração (admin@portside.com.br / admin).
   api:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-portoflow}:${POSTGRES_PASSWORD:-portoflow}@db:5432/${POSTGRES_DB:-portoflow}
-      JWT_SECRET: ${JWT_SECRET:-portoflow-demo-nao-use-em-producao}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-portside}:${POSTGRES_PASSWORD:-portside}@db:5432/${POSTGRES_DB:-portside}
+      JWT_SECRET: ${JWT_SECRET:-portside-demo-nao-use-em-producao}
       JWT_EXPIRA_MIN: ${JWT_EXPIRA_MIN:-60}
       CORS_ORIGEM: ${CORS_ORIGEM:-http://localhost:5173}
       SEED_SENHA_ADMIN: ${SEED_SENHA_ADMIN:-admin}
       SEED_SENHA_PADRAO: ${SEED_SENHA_PADRAO:-admin}
       # Um processo só satura com ~150 usuários simultâneos (GIL): o pool esgota e vira 500.
-      API_WORKERS: ${API_WORKERS:-4}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-15}
-      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-15}
+      API_WORKERS: ${API_WORKERS:-8}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +57,9 @@ services:
       SEED_SENHA_ADMIN: ${SEED_SENHA_ADMIN:-admin}
       SEED_SENHA_PADRAO: ${SEED_SENHA_PADRAO:-admin}
       SIM_MINUTOS_POR_DIA: ${SIM_MINUTOS_POR_DIA:-1}   # 1 dia de porto = 1 min real (~14 min até "Escala Santos")
+      SIM_ROBOS_SANTOS: ${SIM_ROBOS_SANTOS:-150}       # robôs quando o pátio está em "Escala Santos" (botão na tela Simulação)
+      SIM_VELOCIDADE: ${SIM_VELOCIDADE:-1}             # padrão do campo "Velocidade" no Locust: 1, 10 ou 100
+      SIM_OCUPACAO_INICIAL: ${SIM_OCUPACAO_INICIAL:-0} # padrão do campo "Ocupação inicial" (%): ex. 70
     volumes:
       - ./simulador:/mnt/simulador
     command: -f /mnt/simulador/locustfile.py --host http://api:8000 --class-picker

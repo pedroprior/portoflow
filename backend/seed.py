@@ -1,4 +1,4 @@
-"""Carga inicial (seed) do PortoFlow. Idempotente: se o admin já existe, não faz nada.
+"""Carga inicial (seed) do Portside. Idempotente: se o admin já existe, não faz nada.
 
 Cria: 1 admin, 1 operador, 2 clientes com 1 usuário externo cada, 3 navios com
 3 escalas, 200 posições de pátio, 20 containers (10 no pátio, 1 deles bloqueado)
@@ -39,7 +39,7 @@ from app.models import (
 from app.services.iso6346 import completar
 
 FUSO_PORTO = timezone(timedelta(hours=-3))  # horário de Brasília
-ADMIN_EMAIL = "admin@portoflow.com.br"
+ADMIN_EMAIL = "admin@portside.com.br"
 
 
 # Conta de demonstração (apresentação e testes). Em produção, defina SEED_SENHA_* no ambiente.
@@ -65,7 +65,7 @@ def popular(db: Session, senha_admin: str, senha_padrao: str, hoje: datetime | N
     hash_admin, hash_padrao = hash_senha(senha_admin), hash_senha(senha_padrao)
     admin = Usuario(nome="Administrador", email=ADMIN_EMAIL, senha_hash=hash_admin, papel=Papel.ADMIN)
     operador = Usuario(
-        nome="Operador do Portão", email="operador@portoflow.com.br", senha_hash=hash_padrao, papel=Papel.OPERADOR
+        nome="Operador do Portão", email="operador@portside.com.br", senha_hash=hash_padrao, papel=Papel.OPERADOR
     )
     externos = [
         Usuario(

@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
-const CHAVE_TOKEN = 'portoflow_token';
+const CHAVE_TOKEN = 'portside_token';
 
 export const armazenamento = {
   ler() {
@@ -34,7 +34,7 @@ api.interceptors.response.use(
   (erro) => {
     const rota = erro.config?.url ?? '';
     if (erro.response?.status === 401 && !rota.startsWith('/auth/')) {
-      window.dispatchEvent(new Event('portoflow:sessao-expirada'));
+      window.dispatchEvent(new Event('portside:sessao-expirada'));
     }
     return Promise.reject(erro);
   },

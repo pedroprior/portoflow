@@ -74,7 +74,7 @@ O seed cria os usuários abaixo, todos com a senha de demonstração `admin` (d�
 
 | Perfil | E-mail | Senha |
 | --- | --- | --- |
-| Administrador | admin@portoflow.com.br | `admin` |
-| Operador | operador@portoflow.com.br | `admin` |
+| Administrador | admin@portside.com.br | `admin` |
+| Operador | operador@portside.com.br | `admin` |
 | Cliente (Transportes Oeste) | ana@transportesoeste.com.br | `admin` |
 | Cliente (Importadora Sul) | bruno@importadorasul.com.br | `admin` |

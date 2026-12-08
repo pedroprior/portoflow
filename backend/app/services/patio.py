@@ -5,78 +5,94 @@
 - Só se move ou retira um container que não tenha outro em cima.
 """
 
+import heapq
+from types import SimpleNamespace
+
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.core.constantes import StatusContainer, TipoMovimentacao
 from app.core.errors import conflito, nao_encontrado
 from app.core.tempo import como_utc
-from app.models import Container, Escala, Movimentacao, PosicaoPatio, Usuario
+from app.models import Cliente, Container, Escala, Movimentacao, Navio, PosicaoPatio, Usuario
 from app.repositories import containers as repo
 from app.repositories.base import obter_ou_404
 
 
-def listar_posicoes(db: Session, somente_livres: bool = False) -> list[dict]:
-    posicoes = db.scalars(
-        select(PosicaoPatio).order_by(
-            PosicaoPatio.bloco, PosicaoPatio.fileira, PosicaoPatio.pilha, PosicaoPatio.altura
+def listar_posicoes(db: Session, somente_livres: bool = False, bloco: str | None = None) -> list[dict]:
+    """Posições do pátio com o ocupante. Lê tuplas, não objetos ORM: o pátio de Santos tem
+    18 mil posições e o mapa 3D pede a lista inteira a cada poucos segundos."""
+    consulta = select(
+        PosicaoPatio.id, PosicaoPatio.bloco, PosicaoPatio.fileira, PosicaoPatio.pilha, PosicaoPatio.altura
+    ).order_by(PosicaoPatio.bloco, PosicaoPatio.fileira, PosicaoPatio.pilha, PosicaoPatio.altura)
+    ocupados = (
+        select(
+            Container.posicao_id, Container.id, Container.codigo, Container.bloqueado, Container.tamanho,
+            Container.tipo, Container.cheio, Container.perigoso, Cliente.razao_social, Container.escala_id,
+            Navio.nome, Escala.etd,
         )
-    ).all()
-    ocupantes = {
-        c.posicao_id: c
-        for c in db.scalars(
-            select(Container)
-            .options(
-                selectinload(Container.escala).selectinload(Escala.navio),
-                selectinload(Container.cliente),
-            )
-            .where(Container.posicao_id.is_not(None))
+        .join(Escala, Container.escala_id == Escala.id)
+        .join(Navio, Escala.navio_id == Navio.id)
+        .join(Cliente, Container.cliente_id == Cliente.id)
+        .where(Container.posicao_id.is_not(None))
+    )
+    if bloco is not None:  # pátio em escala Santos: filtrar evita trazer tudo
+        consulta = consulta.where(PosicaoPatio.bloco == bloco)
+        ocupados = ocupados.join(PosicaoPatio, Container.posicao_id == PosicaoPatio.id).where(
+            PosicaoPatio.bloco == bloco
         )
-    }
+    posicoes = db.execute(consulta).all()
+    escalas: dict[int, SimpleNamespace] = {}
+    ocupantes = {}
+    for pos_id, cid, codigo, bloqueado, tamanho, tipo, cheio, perigoso, cliente, escala_id, navio, etd in db.execute(
+        ocupados
+    ):
+        escala = escalas.setdefault(escala_id, SimpleNamespace(etd=etd))
+        ocupantes[pos_id] = SimpleNamespace(
+            id=cid, codigo=codigo, bloqueado=bloqueado, tamanho=tamanho, tipo=tipo, cheio=cheio,
+            perigoso=perigoso, cliente=cliente, escala_id=escala_id, navio=navio, escala=escala,
+        )
     # (bloco, fileira, pilha, altura) -> container, para apoio e conflito em O(1)
-    por_endereco = {(p.bloco, p.fileira, p.pilha, p.altura): ocupantes.get(p.id) for p in posicoes}
+    por_endereco = {(b, f, pi, a): ocupantes.get(pid) for pid, b, f, pi, a in posicoes}
     saida = []
-    for p in posicoes:
-        c = ocupantes.get(p.id)
-        if somente_livres and (c is not None or not _tem_apoio(p, por_endereco)):
+    for pid, b, f, pi, a in posicoes:
+        c = ocupantes.get(pid)
+        if somente_livres and (c is not None or (a > 1 and por_endereco.get((b, f, pi, a - 1)) is None)):
             continue
+        conflito_ = False
+        if c is not None:
+            abaixo = (por_endereco.get((b, f, pi, n)) for n in range(1, a))
+            conflito_ = any(x is not None and bloqueia(c, x) for x in abaixo)
         saida.append(
             {
-                "id": p.id,
-                "bloco": p.bloco,
-                "fileira": p.fileira,
-                "pilha": p.pilha,
-                "altura": p.altura,
-                "endereco": p.endereco,
+                "id": pid,
+                "bloco": b,
+                "fileira": f,
+                "pilha": pi,
+                "altura": a,
+                "endereco": f"{b}-{f:02d}-{pi:02d}-{a}",
                 "ocupada": c is not None,
-                "container": _ocupante(c, p, por_endereco) if c else None,
+                "container": (
+                    {
+                        "id": c.id,
+                        "codigo": c.codigo,
+                        "bloqueado": c.bloqueado,
+                        "tamanho": c.tamanho,
+                        "tipo": c.tipo,
+                        "cheio": c.cheio,
+                        "perigoso": c.perigoso,
+                        "cliente": c.cliente,
+                        "escala_id": c.escala_id,
+                        "navio": c.navio,
+                        "etd": c.escala.etd,
+                        "conflito": conflito_,
+                    }
+                    if c
+                    else None
+                ),
             }
         )
     return saida
-
-
-def _ocupante(c: Container, p: PosicaoPatio, por_endereco: dict) -> dict:
-    abaixo = (por_endereco.get((p.bloco, p.fileira, p.pilha, a)) for a in range(1, p.altura))
-    return {
-        "id": c.id,
-        "codigo": c.codigo,
-        "bloqueado": c.bloqueado,
-        "tamanho": c.tamanho,
-        "tipo": c.tipo,
-        "cheio": c.cheio,
-        "perigoso": c.perigoso,
-        "cliente": c.cliente.razao_social,
-        "escala_id": c.escala_id,
-        "navio": c.escala.navio.nome,
-        "etd": c.escala.etd,
-        "conflito": any(b is not None and bloqueia(c, b) for b in abaixo),
-    }
-
-
-def _tem_apoio(posicao: PosicaoPatio, por_endereco: dict) -> bool:
-    if posicao.altura == 1:
-        return True
-    return por_endereco.get((posicao.bloco, posicao.fileira, posicao.pilha, posicao.altura - 1)) is not None
 
 
 def criar_bloco(db: Session, bloco: str, fileiras: int, pilhas: int, alturas: int) -> dict:
@@ -91,6 +107,24 @@ def criar_bloco(db: Session, bloco: str, fileiras: int, pilhas: int, alturas: in
     )
     db.commit()
     return {"bloco": bloco, "posicoes": fileiras * pilhas * alturas}
+
+
+def tentar_travar_pilha(db: Session, posicao: PosicaoPatio) -> bool:
+    """Trava a pilha se ninguém estiver nela agora (SKIP LOCKED); False = outro caminhão está usando.
+
+    Gate-ins simultâneos recebem as mesmas melhores posições: em vez de todos esperarem na fila
+    da mesma pilha, cada um pula a que está travada e fica com a próxima da lista.
+    """
+    travadas = db.execute(
+        select(PosicaoPatio.id)
+        .where(
+            PosicaoPatio.bloco == posicao.bloco,
+            PosicaoPatio.fileira == posicao.fileira,
+            PosicaoPatio.pilha == posicao.pilha,
+        )
+        .with_for_update(skip_locked=True)
+    ).all()
+    return bool(travadas)
 
 
 def travar_pilhas(db: Session, *posicoes: PosicaoPatio | None) -> None:
@@ -124,6 +158,11 @@ def validar_destino(db: Session, destino: PosicaoPatio, container_id: int | None
 
 
 def sugerir_posicao(db: Session, container: Container | None = None) -> PosicaoPatio | None:
+    melhores = candidatos_posicao(db, container, limite=1)
+    return melhores[0] if melhores else None
+
+
+def candidatos_posicao(db: Session, container: Container | None = None, limite: int = 20) -> list[PosicaoPatio]:
     """Melhor posição livre e com apoio para o container (heurística de empilhamento).
 
     O objetivo é evitar remanejamentos: cada container posto em cima de outro que
@@ -138,39 +177,50 @@ def sugerir_posicao(db: Session, container: Container | None = None) -> PosicaoP
 
     Sem container (ou com chão livre), cai no critério antigo: o chão mais próximo.
     """
-    posicoes = db.scalars(select(PosicaoPatio)).all()
-    ocupantes = {
-        c.posicao_id: c
-        for c in db.scalars(
-            select(Container).options(selectinload(Container.escala)).where(Container.posicao_id.is_not(None))
-        )
-    }
-    por_coordenada = {(p.bloco, p.fileira, p.pilha, p.altura): p for p in posicoes}
+    # Tuplas leves em vez de objetos ORM: no pátio de Santos são 18 mil posições e mais de
+    # 12 mil containers, e esta conta roda a cada gate-in.
+    posicoes = db.execute(
+        select(PosicaoPatio.id, PosicaoPatio.bloco, PosicaoPatio.fileira, PosicaoPatio.pilha, PosicaoPatio.altura)
+    ).all()
+    ocupantes = ocupantes_leves(db)
+    por_coordenada = {(b, f, pi, a): pid for pid, b, f, pi, a in posicoes}
 
-    melhor, melhor_chave = None, None
-    for p in posicoes:
-        if p.id in ocupantes:
+    chaves = []
+    for pid, bloco, fileira, pilha, altura in posicoes:
+        if pid in ocupantes:
             continue
         pilha_abaixo = []  # do chão até logo abaixo de p
-        for altura in range(1, p.altura):
-            apoio = por_coordenada.get((p.bloco, p.fileira, p.pilha, altura))
-            ocupante = ocupantes.get(apoio.id) if apoio else None
+        for nivel in range(1, altura):
+            ocupante = ocupantes.get(por_coordenada.get((bloco, fileira, pilha, nivel)))
             if ocupante is None:
                 break
             pilha_abaixo.append(ocupante)
-        if len(pilha_abaixo) != p.altura - 1:
+        if len(pilha_abaixo) != altura - 1:
             continue  # sem apoio: não dá para empilhar
         chave = (
             _penalidade(container, pilha_abaixo),
-            p.altura,
+            altura,
             _bonus(container, pilha_abaixo),
-            p.bloco,
-            p.fileira,
-            p.pilha,
+            bloco,
+            fileira,
+            pilha,
         )
-        if melhor_chave is None or chave < melhor_chave:
-            melhor, melhor_chave = p, chave
-    return melhor
+        chaves.append((chave, pid))
+    return [db.get(PosicaoPatio, pid) for _, pid in heapq.nsmallest(limite, chaves)]
+
+
+def ocupantes_leves(db: Session) -> dict[int, SimpleNamespace]:
+    """posicao_id -> container só com o que a regra de empilhamento usa (escala_id, tamanho, escala.etd)."""
+    escalas: dict[int, SimpleNamespace] = {}
+    saida = {}
+    for posicao_id, escala_id, tamanho, etd in db.execute(
+        select(Container.posicao_id, Container.escala_id, Container.tamanho, Escala.etd)
+        .join(Escala, Container.escala_id == Escala.id)
+        .where(Container.posicao_id.is_not(None))
+    ):
+        escala = escalas.setdefault(escala_id, SimpleNamespace(etd=etd))
+        saida[posicao_id] = SimpleNamespace(escala_id=escala_id, tamanho=tamanho, escala=escala)
+    return saida
 
 
 def _penalidade(container: Container | None, pilha_abaixo: list[Container]) -> int:
